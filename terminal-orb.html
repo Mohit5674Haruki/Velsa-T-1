@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Velsa · Orb study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111018;color:#f1edf9;font:15px system-ui,sans-serif}
+main{max-width:1060px;margin:5vh auto;padding:0 24px}header,nav,footer,.identity,.bar,.entry{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,footer{justify-content:space-between}header{margin:0 0 20px}strong{letter-spacing:.14em;font-size:13px}
+button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;padding:8px 13px;border-radius:6px}button:hover,button[aria-pressed=true]{background:#322944;color:#e0cdff}
+nav{gap:4px;font-size:14px}small,footer,.muted{color:#aca7bd}small{margin-left:10px}
+#terminal{--accent:#c3a3ff;display:flex;flex-direction:column;position:relative;isolation:isolate;background:#0e0e12;border:1px solid #3b3747;border-radius:14px;height:clamp(490px,72vh,790px);box-shadow:0 22px 65px #0005;overflow:hidden;padding:26px 30px 16px;font:16px/1.6 Consolas,"Cascadia Mono",monospace}
+.identity{color:var(--accent);font-weight:bold;letter-spacing:.12em}.identity span{font-weight:400;letter-spacing:normal;font-size:13px}
+#log{overflow:auto;flex:1;padding:22px 0 14px;scrollbar-color:#534861 transparent}p{margin:0 0 20px;max-width:76ch;overflow-wrap:anywhere}
+.user{background:#ffffff07;border-left:2px solid #8760c4;padding:8px 12px}b,summary,#mode,.entry{color:var(--accent)}
+details{margin:14px 0 20px}summary{cursor:pointer;width:fit-content}details div{border-left:1px solid #5d516d;padding:4px 15px;margin:6px;color:#c7c1d1;font-size:.92em}
+.note{color:#dcc1ff}.error{color:#ffc39e}.entry{border:1px solid #77658d;background:#14131bf0;border-radius:9px;padding:12px 14px;flex-wrap:nowrap}
+.entry:focus-within{border-color:var(--accent)}input{width:100%;background:transparent;outline:0;border:0;color:#fff;min-width:0;caret-color:var(--accent)}
+input::placeholder{color:#a9a3b7}.bar{font-size:13px;margin-top:9px;gap:12px}.right{margin-left:auto}
+#menu{position:absolute;bottom:calc(100% + 6px);width:100%;background:#1a1822;border:1px solid #514661;border-radius:8px;padding:6px;max-height:245px;overflow:auto;box-shadow:0 3px 14px #0006}
+#menu button{width:100%;text-align:left;display:flex;align-items:center;gap:10px;font-size:14px}#menu b{min-width:86px}#menu .chosen{background:#372951}
+#composer{position:relative}footer{font-size:13px;margin-top:16px}footer button{border:1px solid #4c425d}
+body{background:#101014;color:#edecf5}
+main{max-width:1050px;margin:clamp(16px,5vh,56px) auto}
+header{margin-bottom:16px}header strong{letter-spacing:.19em}
+nav{background:#17171d;border:1px solid #2b2a32;border-radius:10px;padding:4px}
+nav button{font-size:13px;color:#b9b8c6}nav button[aria-pressed=true]{background:#302c3b;color:#efe8ff;box-shadow:inset 0 0 0 1px #ffffff0b}
+#terminal{background:#0c0c10;border:1px solid #323139;border-radius:17px;padding:24px 30px 18px;height:clamp(505px,74vh,850px);box-shadow:0 26px 64px #0004,inset 0 1px #ffffff04;--accent:#c9b3ff}
+.identity{height:66px;flex-shrink:0;padding-left:82px;font-size:18px;letter-spacing:.04em;color:#f2eeff;gap:16px;transition:padding .42s}
+.identity span{font-size:13px;color:#9895a7;font-weight:400}
+#orb{position:absolute;top:57px;left:63px;width:66px;height:66px;transform:translate(-50%,-50%);background:none;border-radius:50%;padding:0;transition:top .55s,left .55s,width .55s,height .55s;z-index:1}
+#orb canvas{display:block;width:100%;height:100%;border-radius:50%;box-shadow:0 0 26px #b297ff21,0 0 70px #a490ff0c;transition:box-shadow .6s}
+#orb[aria-pressed=true] canvas{box-shadow:0 0 22px #963bff44,0 0 64px #6f25ec30}
+#orb:hover canvas{filter:brightness(1.08)}
+#terminal.idle #orb{left:50%;top:37%;width:clamp(136px,24vh,220px);height:clamp(136px,24vh,220px)}
+.idle .identity{padding-left:0;height:32px;justify-content:space-between;font-size:16px}
+.idle #log{display:grid;place-items:center;padding:0}
+.idle #log p{position:absolute;top:calc(37% + clamp(68px,12vh,110px) + 26px);font:450 clamp(22px,3vw,30px)/1.25 "Segoe UI",system-ui,sans-serif;color:#f0edfa;letter-spacing:-.035em;text-align:center;margin:0;left:0;right:0}
+#log{padding-top:22px}
+.user{border-radius:0 8px 8px 0;padding:11px 16px;background:#17161e}
+.entry{border:1px solid #403d4d;box-shadow:inset 0 1px #ffffff05;background:#16161c;border-radius:12px;padding:15px 17px}
+.entry:focus-within{border-color:#8671b1}
+.bar{padding:0 5px;margin-top:12px;color:#a6a2b3}
+#mode{font:inherit;padding:1px 0;display:flex;align-items:center;gap:8px}
+#mode:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+#mode:hover{background:none;color:white}
+#composer{z-index:2}
+footer{margin-top:15px;font-size:13px;color:#aaa6b6}
+footer button{background:#1a1921;border:1px solid #35343d;color:#cdc7dc}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:650px){
+ main{padding:0 10px;margin:14px auto}#terminal{padding:16px 14px 12px;height:72svh;min-height:470px;font-size:14px}
+ #orb{left:43px;top:45px;width:56px;height:56px}.identity{height:58px;padding-left:70px;font-size:16px;gap:9px}
+ nav{gap:0}nav button{padding:7px 8px;font-size:12px}
+ header,footer{gap:8px}.bar{gap:6px;font-size:12px}.right{display:none}
+ #terminal.idle #orb{width:140px;height:140px}.idle #log p{top:calc(37% + 90px)}
+ .entry{padding:12px}
+}
+</style>
+<main>
+<header><div><strong>VELSA</strong><small>Terminal study · 02</small></div>
+<nav aria-label="Sample screens"><button data-page="start">Greeting</button><button data-page="work">Workspace</button><button data-page="emma">Emma</button><button data-page="error">Conflict</button></nav></header>
+<section id="terminal" aria-label="Terminal mockup">
+<div class="identity">velsa<span class="muted">~/workspace</span></div>
+<button id="orb" aria-label="Preview Emma orb"><canvas width="480" height="480"></canvas></button>
+<div id="log" aria-live="polite"></div>
+<div id="composer"><div id="menu" hidden></div><label class="entry"><b>❯</b><input aria-label="Try a slash command" placeholder="Ask Velsa anything" autocomplete="off" spellcheck="false"></label></div>
+<div class="bar muted"><button id="mode">Auto</button>·<span>Using ChatGPT plan</span><span class="right">/ commands</span></div>
+<div id="stats" class="bar muted" hidden style="display:none">Sample model · 2,410 tokens · 8% context · Plan usage · Ready</div>
+</section>
+<footer><span id="hint">Sample data · Click the orb to switch between Auto and Emma</span><button id="commands">Try / commands</button></footer>
+</main>
+<script>
+const get=s=>document.querySelector(s), term=get('#terminal'), log=get('#log'), menu=get('#menu'), field=get('input'), stats=get('#stats')
+const pages={
+start:'<p>Good evening, sir.</p>',
+work:'<p class="user">Plan my morning from tasks.md.</p><details><summary>Read tasks.md · 4 tasks</summary><div>Send invoice · due at noon<br>Review the design<br>Book an appointment<br>Organize photos</div></details><p>Sir, I’d send the invoice first. It’s due at noon.</p><p>1. Send the invoice<br>2. Review the design<br>3. Book the appointment</p><p>Organizing photos can wait. Shall I save this to <b>today.md</b>?</p>',
+emma:'<p class="user">Reconcile the conflicting deadlines across all 18 project plans. Trace every dependency and check that the schedule works.</p><p class="note">Emma activated · The plans have circular dependencies. I’ll check them together within your preset budget, sir.</p><details><summary>18 files reviewed · 2 conflicts</summary><div>✓ Read all project plans<br>✓ Map dependencies<br>✓ Check proposed dates</div></details><p>Both conflicts come from the same review meeting. Moving it to Tuesday would clear them. Shall I show you the revised schedule?</p>',
+error:'<p class="user">Save that plan.</p><details><summary class="error">Edit paused · today.md changed</summary><div>The current file differs from the preview. No changes saved.</div></details><p>Sir, a new appointment appeared in the file after you reviewed it. I left the file alone. Shall I update the preview?</p>'
+}
+const routes=[['/stats','Toggle detailed usage'],['/memory','Inspect saved details'],['/emma','Preview Emma'],['/clear','Return to greeting']]
+let index=0, matches=[]
+function hide(){menu.hidden=true;field.value='';index=0}
+function show(key){
+hide();term.classList.toggle('idle',key==='start');switchMode(key==='emma')
+log.innerHTML=pages[key];log.scrollTop=0
+document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===key)))
+}
+function choose(command){
+hide()
+if(command==='/stats'){stats.hidden=!stats.hidden;stats.style.display=stats.hidden?'none':'flex'}
+if(command==='/emma')show('emma')
+if(command==='/clear')show('start')
+if(command==='/memory'){show('work');log.innerHTML='<p><b>Memory</b> · Sample entries</p><details><summary>Daily plans · Three priorities</summary><div>Learned from a conversation about planning mornings.</div></details><details><summary>Languages · Match automatically</summary><div>English, Hindi and Hinglish. Follow explicit language requests.</div></details>'}
+field.focus()
+}
+function draw(){
+menu.hidden=!field.value.startsWith('/')
+if(menu.hidden)return
+matches=routes.filter(r=>r.join(' ').toLowerCase().includes(field.value.toLowerCase().slice(1)))
+menu.replaceChildren()
+if(!matches.length)menu.textContent='No matching command'
+matches.forEach(([cmd,desc],i)=>{
+const b=document.createElement('button');b.innerHTML='<b>'+cmd+'</b>'+desc;b.className=i===index?'chosen':'';b.onclick=()=>choose(cmd);menu.append(b)
+})
+}
+function openMenu(){field.value='/';index=0;field.focus();draw()}
+field.oninput=()=>{index=0;draw()}
+field.onkeydown=e=>{
+if(e.key==='Escape'){hide();return}
+if(!menu.hidden && matches.length && ['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();index=(index+(e.key==='ArrowUp'?-1:1)+matches.length)%matches.length;draw()}
+if(e.key==='Enter'){
+if(!menu.hidden && matches[index])choose(matches[index][0])
+else get('#hint').textContent='Only slash commands work in this preview. Try /stats or /memory.'
+}}
+document.onkeydown=e=>{if(e.key==='/'&&document.activeElement!==field){e.preventDefault();openMenu()}}
+get('#commands').onclick=openMenu
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page))
+// The two palettes share a sphere and a continuously flowing surface.
+const canvas=get('canvas'), ctx=canvas.getContext('2d')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let blend=0, last=0, phase=0, target=0, raf=0
+function palette(u){
+ const cols=[[225,215,255],[159,130,250],[85,67,188],[193,218,255],[255,248,255],[107,74,200]]
+ const night=[[117,56,245],[50,8,123],[15,3,43],[145,59,255],[253,193,255],[84,15,212]]
+ return cols.map((v,i)=>'rgb('+v.map((a,c)=>Math.round(a+(night[i][c]-a)*u)).join(',')+')')
+}
+function paint(t,u){
+ const [sky,mid,base,light,white,edge]=palette(u)
+ const {sin,cos,PI}=Math
+ ctx.clearRect(0,0,480,480)
+ ctx.save();ctx.translate(240,240)
+ ctx.beginPath();ctx.arc(0,0,237,0,2*PI);ctx.clip()
+ function glow(x,y,r,c,alpha){
+   const g=ctx.createRadialGradient(x,y,0,x,y,r)
+   g.addColorStop(0,c);g.addColorStop(1,'transparent')
+   ctx.globalAlpha=alpha;ctx.fillStyle=g;ctx.fillRect(-240,-240,480,480)
+ }
+ ctx.fillStyle=base;ctx.fillRect(-240,-240,480,480)
+ glow(-90+70*sin(t*.6),-165,395,sky,1)
+ glow(145,115+35*cos(t),325,edge,.95)
+ glow(100*cos(t*.8),150,220,light,.62)
+ ctx.rotate(.23*sin(t*.65)-.22)
+ ctx.globalCompositeOperation='screen'
+ for(let k=0;k<3;k++){
+   const a=t*(.68+k*.12)+k*2.2
+   const paths=[]
+   for(let x=-300;x<=300;x+=6){
+     const q=x/230
+     const y=44*(k-1)+68*sin(q*2.45+a)+35*cos(3.9*q-t*.85+k)+28*q*sin(t+k)
+     paths.push([x,y,42+69*sin(2.35*q-a*.82)+50*cos(q+k)])
+   }
+   const ribbon=(f)=>{
+     ctx.beginPath()
+     for(const [x,y,w] of paths)ctx.lineTo(x,y+f*w)
+   }
+   for(let j=0;j<=34;j++){
+     const f=j/34
+     ribbon(f)
+     ctx.strokeStyle=k===1?white:light
+     ctx.lineWidth=5+9*f
+     ctx.globalAlpha=(.088+.025*u)*(1-f)**2
+     ctx.stroke()
+   }
+   for(let j=0;j<14;j++){
+     ribbon(j/17)
+     ctx.lineWidth=j===0?1.7:.8
+     ctx.globalAlpha=(j===0?.56:.23)*(1-j/15)*(.5+.5*u)
+     ctx.strokeStyle=white;ctx.stroke()
+   }
+ }
+ ctx.globalCompositeOperation='source-over'
+ const shade=ctx.createRadialGradient(-36,-60,65,0,0,238)
+ shade.addColorStop(0,'transparent');shade.addColorStop(.74,'rgba(22,0,65,.08)')
+ shade.addColorStop(.935,'rgba(19,0,62,.38)');shade.addColorStop(1,sky)
+ ctx.globalAlpha=.88;ctx.fillStyle=shade;ctx.fillRect(-240,-240,480,480)
+ ctx.globalCompositeOperation='screen'
+ glow(-115,-163,128,white,.52-.22*u)
+ glow(116,182,104,light,.64)
+ ctx.restore()
+}
+function frame(now){
+ raf=0
+ if(document.hidden)return
+ const dt=Math.min(70,now-last)
+ if(dt>=32||reduced.matches){
+   last=now
+   phase+=dt*.00054*(1+.72*blend)
+   blend=reduced.matches?target:blend+(target-blend)*(1-Math.exp(-dt/205))
+   paint(phase,blend)
+ }
+ if(!reduced.matches)raf=requestAnimationFrame(frame)
+}
+function wake(){cancelAnimationFrame(raf);last=performance.now()-40;raf=requestAnimationFrame(frame)}
+document.addEventListener('visibilitychange',wake)
+reduced.addEventListener('change',wake)
+function switchMode(on){
+ target=on?1:0
+ get('#mode').textContent=on?'Emma':'Auto'
+ get('#orb').setAttribute('aria-pressed',String(on))
+ get('#orb').setAttribute('aria-label',on?'Preview Auto orb':'Preview Emma orb')
+ get('#orb').title=on?'Preview Auto':'Preview Emma'
+ get('#mode').title=get('#orb').title
+ wake()
+}
+get('#orb').onclick=get('#mode').onclick=()=>switchMode(!target)
+show('start')
+</script></html>

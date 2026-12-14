@@ -1,0 +1,36 @@
+{
+  "name": "velsa",
+  "version": "0.1.0-m1",
+  "private": true,
+  "type": "module",
+  "description": "Velsa · personal terminal assistant",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "demo": "node dist/src/cli.js --demo",
+    "format": "prettier --write src tests package.json tsconfig.json eslint.config.js",
+    "check": "prettier --check src tests package.json tsconfig.json eslint.config.js && tsc --noEmit && eslint src tests && npm run build && npm test",
+    "test": "node --test \"dist/tests/*.test.js\"",
+    "bench": "node dist/tests/bench.js"
+  },
+  "prettier": {
+    "printWidth": 100,
+    "semi": false,
+    "singleQuote": true
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
+    "eventsource-parser": "3.1.1",
+    "jose": "6.3.1",
+    "string-width": "8.3.0"
+  }
+}
