@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Velsa · Terminal study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111018;color:#f1edf9;font:15px system-ui,sans-serif}
+main{max-width:1060px;margin:5vh auto;padding:0 24px}header,nav,footer,.identity,.bar,.entry{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,footer{justify-content:space-between}header{margin:0 0 20px}strong{letter-spacing:.14em;font-size:13px}
+button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;padding:8px 13px;border-radius:6px}button:hover,button[aria-pressed=true]{background:#322944;color:#e0cdff}
+nav{gap:4px;font-size:14px}small,footer,.muted{color:#aca7bd}small{margin-left:10px}
+#terminal{--accent:#c3a3ff;display:flex;flex-direction:column;position:relative;isolation:isolate;background:#0e0e12;border:1px solid #3b3747;border-radius:14px;height:clamp(490px,72vh,790px);box-shadow:0 22px 65px #0005;overflow:hidden;padding:26px 30px 16px;font:16px/1.6 Consolas,"Cascadia Mono",monospace}
+#terminal.emma{background:linear-gradient(165deg,#0f0c16 42%,#1e0b39);--accent:#d0adff;border-color:#603697}
+.identity{color:var(--accent);font-weight:bold;letter-spacing:.12em}.mark{width:30px;height:28px}.identity span{font-weight:400;letter-spacing:normal;font-size:13px}
+#log{overflow:auto;flex:1;padding:22px 0 14px;scrollbar-color:#534861 transparent}p{margin:0 0 20px;max-width:76ch;overflow-wrap:anywhere}
+.user{background:#ffffff07;border-left:2px solid #8760c4;padding:8px 12px}b,summary,#mode,.entry{color:var(--accent)}
+details{margin:14px 0 20px}summary{cursor:pointer;width:fit-content}details div{border-left:1px solid #5d516d;padding:4px 15px;margin:6px;color:#c7c1d1;font-size:.92em}
+.note{color:#dcc1ff}.error{color:#ffc39e}.entry{border:1px solid #77658d;background:#14131bf0;border-radius:9px;padding:12px 14px;flex-wrap:nowrap}
+.entry:focus-within{border-color:var(--accent)}input{width:100%;background:transparent;outline:0;border:0;color:#fff;min-width:0;caret-color:var(--accent)}
+input::placeholder{color:#a9a3b7}.bar{font-size:13px;margin-top:9px;gap:12px}.right{margin-left:auto}
+#menu{position:absolute;bottom:calc(100% + 6px);width:100%;background:#1a1822;border:1px solid #514661;border-radius:8px;padding:6px;max-height:245px;overflow:auto;box-shadow:0 3px 14px #0006}
+#menu button{width:100%;text-align:left;display:flex;align-items:center;gap:10px;font-size:14px}#menu b{min-width:86px}#menu .chosen{background:#372951}
+#composer{position:relative}footer{font-size:13px;margin-top:16px}footer button{border:1px solid #4c425d}
+#waves{display:none;position:absolute;bottom:38px;left:0;width:100%;height:150px;z-index:-1;pointer-events:none}
+.emma #waves{display:block}#waves g{animation:drift 8s ease-in-out infinite alternate;transform-origin:center;filter:drop-shadow(0 0 5px #9c3dff)}
+@keyframes drift{to{transform:translate(-6%,6%) scaleY(.75)}}@media(prefers-reduced-motion:reduce){#waves g{animation:none}}
+@media(max-width:650px){main{padding:0 10px;margin:18px auto}#terminal{padding:16px 14px 10px;font-size:14px;height:70vh}nav button{padding:7px}header,footer{gap:8px}.bar{gap:6px;font-size:12px}.right{display:none}}
+</style>
+<main>
+<header><div><strong>VELSA</strong><small>Terminal study · 01</small></div>
+<nav aria-label="Sample screens"><button data-page="start">Greeting</button><button data-page="work">Workspace</button><button data-page="emma">Emma</button><button data-page="error">Conflict</button></nav></header>
+<section id="terminal" aria-label="Terminal mockup">
+<div class="identity"><svg class="mark" viewBox="0 0 32 28" aria-hidden="true"><path fill="currentColor" d="M0 3h7l9 17L25 3h7L18 27h-4Z"/><path fill="#9161ff" d="m12 3 4-3 4 3-4 9z"/></svg>velsa<span class="muted">~/workspace</span></div>
+<div id="log" aria-live="polite"></div>
+<svg id="waves" viewBox="0 0 900 150" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ae65ff" stroke-width="1"></g></svg>
+<div id="composer"><div id="menu" hidden></div><label class="entry"><b>❯</b><input aria-label="Try a slash command" placeholder="Ask Velsa anything" autocomplete="off" spellcheck="false"></label></div>
+<div class="bar muted"><span id="mode">Auto</span>·<span>Using ChatGPT plan</span><span class="right">/ commands</span></div>
+<div id="stats" class="bar muted" hidden style="display:none">Model A · High · 2,410 tokens · 8% context · Plan usage · Ready</div>
+</section>
+<footer><span id="hint">Design preview only · Sample data · No live requests or file changes</span><button id="commands">Try / commands</button></footer>
+</main>
+<script>
+const get=s=>document.querySelector(s), term=get('#terminal'), log=get('#log'), menu=get('#menu'), field=get('input'), stats=get('#stats')
+const pages={
+start:'<p>Good evening, sir.</p>',
+work:'<p class="user">Plan my morning from tasks.md.</p><details><summary>Read tasks.md · 4 tasks</summary><div>Send invoice · due at noon<br>Review the design<br>Book an appointment<br>Organize photos</div></details><p>Sir, I’d send the invoice first. It’s due at noon.</p><p>1. Send the invoice<br>2. Review the design<br>3. Book the appointment</p><p>Organizing photos can wait. Shall I save this to <b>today.md</b>?</p>',
+emma:'<p class="user">Reconcile the conflicting deadlines across all 18 project plans. Trace every dependency and check that the schedule works.</p><p class="note">Emma activated · The plans have circular dependencies. I’ll check them together within your preset budget, sir.</p><details><summary>18 files reviewed · 2 conflicts</summary><div>✓ Read all project plans<br>✓ Map dependencies<br>✓ Check proposed dates</div></details><p>Both conflicts come from the same review meeting. Moving it to Tuesday would clear them. Shall I show you the revised schedule?</p>',
+error:'<p class="user">Save that plan.</p><details><summary class="error">Edit paused · today.md changed</summary><div>The current file differs from the preview. No changes saved.</div></details><p>Sir, a new appointment appeared in the file after you reviewed it. I left the file alone. Shall I update the preview?</p>'
+}
+const routes=[['/stats','Toggle detailed usage'],['/memory','Inspect saved details'],['/emma','Preview Emma'],['/clear','Return to greeting']]
+let index=0, matches=[]
+function hide(){menu.hidden=true;field.value='';index=0}
+function show(key){
+hide();term.classList.toggle('emma',key==='emma');get('#mode').textContent=key==='emma'?'Emma':'Auto'
+log.innerHTML=pages[key];log.scrollTop=0
+document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===key)))
+}
+function choose(command){
+hide()
+if(command==='/stats'){stats.hidden=!stats.hidden;stats.style.display=stats.hidden?'none':'flex'}
+if(command==='/emma')show('emma')
+if(command==='/clear')show('start')
+if(command==='/memory'){show('work');log.innerHTML='<p><b>Memory</b> · Sample entries</p><details><summary>Daily plans · Three priorities</summary><div>Learned from a conversation about planning mornings.</div></details><details><summary>Languages · Match automatically</summary><div>English, Hindi and Hinglish. Follow explicit language requests.</div></details>'}
+field.focus()
+}
+function draw(){
+menu.hidden=!field.value.startsWith('/')
+if(menu.hidden)return
+matches=routes.filter(r=>r.join(' ').toLowerCase().includes(field.value.toLowerCase().slice(1)))
+menu.replaceChildren()
+if(!matches.length)menu.textContent='No matching command'
+matches.forEach(([cmd,desc],i)=>{
+const b=document.createElement('button');b.innerHTML='<b>'+cmd+'</b>'+desc;b.className=i===index?'chosen':'';b.onclick=()=>choose(cmd);menu.append(b)
+})
+}
+function openMenu(){field.value='/';index=0;field.focus();draw()}
+field.oninput=()=>{index=0;draw()}
+field.onkeydown=e=>{
+if(e.key==='Escape'){hide();return}
+if(!menu.hidden && matches.length && ['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();index=(index+(e.key==='ArrowUp'?-1:1)+matches.length)%matches.length;draw()}
+if(e.key==='Enter'){
+if(!menu.hidden && matches[index])choose(matches[index][0])
+else get('#hint').textContent='Only slash commands work in this preview. Try /stats or /memory.'
+}}
+document.onkeydown=e=>{if(e.key==='/'&&document.activeElement!==field){e.preventDefault();openMenu()}}
+get('#commands').onclick=openMenu
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page))
+for(let i=0;i<14;i++){
+const p=document.createElementNS('http://www.w3.org/2000/svg','path')
+p.setAttribute('d','M-100 '+(64+i*3)+' C250 '+(190-i*9)+' 550 '+(-90+i*10)+' 1100 '+(85+i*4))
+p.setAttribute('opacity',String(.13+i*.022));get('#waves g').append(p)}
+show('start')
+</script></html>
