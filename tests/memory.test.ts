@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { MemoryStore } from '../src/memory/store.js'
@@ -159,7 +159,9 @@ for (const plan of [true, false])
     (plan ? 'ChatGPT' : 'OpenRouter') +
       ' memory management stays local and stale facts leave future requests',
     async () => {
-      const memory = local()
+      const memory = new PersonalMemory(
+        MemoryStore.open(new DatabaseSync(':memory:'), testKeys(), true),
+      )
       const requests: string[] = []
       const request: typeof fetch = async (url, init) => {
         if (String(url).includes('/models'))
@@ -240,6 +242,32 @@ for (const plan of [true, false])
         assert.match(requests[5]!, /TestName/)
         assert.doesNotMatch(requests[5]!, /TemporaryName/)
         assert.equal(requests.length, 6)
+        send('save this chat')
+        assert.match(chat.turns.at(-1)!.reply, /Saved recent/)
+        chat.clear()
+        send('resume last chat')
+        assert.equal(requests.length, 6)
+        assert.equal(chat.turns.at(-2)!.user, 'What is my name?')
+        send('What did I just ask?')
+        await tick()
+        assert.match(requests[6]!, /What is my name/)
+        send('forget saved chat')
+        send('resume last chat')
+        assert.match(chat.turns.at(-1)!.reply, /No saved chat/)
+        send('learn from this: Everyone calls me Invented')
+        await tick()
+        assert.match(chat.turns.at(-1)!.reply, /Proposed memory/)
+        assert.doesNotMatch(requests[7]!, /TestName|Local memory data|What did I just ask/)
+        assert.match(memory.prepare('show memory').local!, /TestName/)
+        send('save suggestion')
+        assert.match(memory.prepare('show memory').local!, /Invented/)
+        send('learn from this: I am called OtherName')
+        await tick()
+        assert.match(chat.turns.at(-1)!.reply, /No clear fact/)
+        send('learn from this: my password is synthetic')
+        send('pause memory')
+        send('learn from this: Everyone calls me Invented')
+        assert.equal(requests.length, 9)
       } finally {
         memory.close()
       }
@@ -272,6 +300,110 @@ await test('several natural facts share one write and unrelated prompts omit the
     m.close()
   }
 })
+
+function testKeys() {
+  let saved: string | null = null
+  return {
+    getPassword: () => saved,
+    setPassword: (value: string) => {
+      saved = value
+    },
+    deleteCredential: () => false,
+  }
+}
+await test('encrypted upgrade survives restart, excludes plaintext and rejects a wrong key', () => {
+  const dir = mkdtempSync('dist/vault-')
+  const file = join(dir, 'synthetic.sqlite')
+  const keys = testKeys()
+  try {
+    const old = new PersonalMemory(new MemoryStore(new DatabaseSync(file), true))
+    old.prepare('My favorite color is lavenderFixture')
+    old.close()
+    const upgraded = new PersonalMemory(MemoryStore.open(new DatabaseSync(file), keys, true))
+    assert.match(upgraded.prepare('show memory').local!, /lavenderFixture/)
+    const history = JSON.stringify([
+      { role: 'user', content: 'checkpointFixture' },
+      { role: 'assistant', content: 'Hi' },
+    ])
+    assert.match(upgraded.checkpoint('save', 'ChatGPT', history).message, /Saved recent/)
+    upgraded.close()
+    const bytes = readFileSync(file)
+    assert.equal(bytes.includes('lavenderFixture'), false)
+    assert.equal(bytes.includes('checkpointFixture'), false)
+    const wrong = new DatabaseSync(file)
+    const invalid = testKeys()
+    invalid.setPassword(Buffer.alloc(32).toString('base64'))
+    assert.throws(() => MemoryStore.open(wrong, invalid))
+    wrong.close()
+    const a = new PersonalMemory(MemoryStore.open(new DatabaseSync(file), keys))
+    const b = new PersonalMemory(MemoryStore.open(new DatabaseSync(file), keys))
+    try {
+      assert.equal(a.checkpoint('resume', 'OpenRouter', '').saved, undefined)
+      assert.equal(a.checkpoint('resume', 'ChatGPT', '').saved, history)
+      assert.match(b.prepare('change my favourite colour to coral').local!, /Updated/)
+      assert.equal(a.checkpoint('resume', 'ChatGPT', '').saved, undefined)
+      assert.match(a.prepare('what is my favorite color').notes.join(''), /coral/)
+      a.prepare('Mera naam Ari hai')
+      assert.match(b.prepare('show memory').local!, /Ari/)
+      b.prepare('forget my name')
+      assert.doesNotMatch(a.prepare('show memory').local!, /Ari/)
+    } finally {
+      a.close()
+      b.close()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+await test('failed migration leaves the old database usable, modified ciphertext fails closed', () => {
+  const db = new DatabaseSync(':memory:')
+  const old = new PersonalMemory(new MemoryStore(db, true))
+  old.prepare('I prefer tea')
+  const keys = testKeys()
+  db.exec('CREATE TABLE vault(id INTEGER PRIMARY KEY)')
+  assert.throws(() => MemoryStore.open(db, keys, true))
+  assert.match(old.prepare('show memory').local!, /tea/)
+  db.exec('DROP TABLE vault')
+  const upgraded = MemoryStore.open(db, keys, true)
+  db.exec('UPDATE vault SET data=zeroblob(length(data))')
+  assert.throws(() => MemoryStore.open(db, keys))
+  upgraded.close()
+})
+await test('multilingual questions do not replace facts, narrow recall and local concept search', () => {
+  const m = local()
+  try {
+    m.prepare('Mera naam Anya hai')
+    m.prepare('My favorite color is violet')
+    m.prepare('My favorite food is noodles')
+    m.prepare('I prefer espresso')
+    for (const ask of [
+      'Mera naam kya hai',
+      'मेरा नाम क्या है',
+      'Mera pasandida rang kya hai',
+      'मेरा पसंदीदा रंग क्या है',
+      'My favorite color is what',
+    ]) {
+      const context = m.prepare(ask)
+      assert.equal(context.notice, undefined)
+      assert.match(context.notes.join(''), /Anya|violet/)
+      assert.doesNotMatch(context.notes.join(''), /noodles|espresso/)
+    }
+    assert.match(m.prepare('search memory for coffee').local!, /espresso/)
+    assert.match(m.prepare('Which coffee should I order?').notes.join(''), /espresso/)
+    assert.match(m.prepare('show memory').local!, /4 entries/)
+    m.prepare('Mera pasandida rang purple hai')
+    const view = m.prepare('show memory').local!
+    assert.match(view, /4 entries/)
+    assert.match(view, /purple/)
+    assert.doesNotMatch(view, /violet/)
+    assert.match(m.prepare('forget my favorite color?').local!, /No changes/)
+    assert.match(m.prepare('show memory').local!, /purple/)
+    assert.match(m.checkpoint('save', 'ChatGPT', '[]').message, /encrypted memory/)
+  } finally {
+    m.close()
+  }
+})
+
 await test('a failed second save rolls back the first fact too', () => {
   const db = new DatabaseSync(':memory:')
   const m = new PersonalMemory(new MemoryStore(db, false))

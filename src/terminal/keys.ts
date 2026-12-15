@@ -16,6 +16,8 @@ export type Key =
   | 'right'
   | 'up'
   | 'down'
+  | 'wheelUp'
+  | 'wheelDown'
   | 'pageUp'
   | 'pageDown'
   | { text: string }
@@ -124,6 +126,11 @@ export class Keys {
       if (key.endsWith('\r') && data.startsWith('\n')) data = data.slice(1)
       if (key === startPaste) {
         this.paste = ''
+        continue
+      }
+      const wheel = key.match(/^\x1b\[<(64|65);\d+;\d+M$/)
+      if (wheel) {
+        events.push(wheel[1] === '64' ? 'wheelUp' : 'wheelDown')
         continue
       }
       const event = keys.get(key.replace(/^\x1bO/, '\x1b['))

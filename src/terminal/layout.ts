@@ -1,7 +1,7 @@
 import type { Turn } from '../demo.js'
 import { background } from './orb.js'
 import type { Session } from './session.js'
-import { fit, width, wrap } from './text.js'
+import { fit, split, width, wrap } from './text.js'
 
 export type OrbArea = { row: number; col: number; rows: number }
 export type Screen = {
@@ -36,14 +36,75 @@ export function dimensions(cols: number) {
   return { size, left: Math.floor((cols - size) / 2), inputWidth: Math.max(2, size - 7) }
 }
 
+const added = color('95e6c1'),
+  removed = color('ffaba8')
+
+// Only rewrap text when a streamed reply or the terminal width changes.
+// Keep work indicators outside this cache because they can change independently.
+const textCache = new WeakMap<
+  Turn,
+  {
+    cells: number
+    user: string
+    reply: string
+    preview?: boolean
+    heading: string[]
+    body: string[]
+  }
+>()
+function turnText(turn: Turn, cells: number) {
+  const cached = textCache.get(turn)
+  if (
+    cached &&
+    cached.cells === cells &&
+    cached.user === turn.user &&
+    cached.reply === turn.reply &&
+    cached.preview === turn.preview
+  )
+    return cached
+  const heading = wrap(turn.user, cells).map(
+    (line) => prompt + lilac + '▏ ' + ink + pad(line, cells + 2) + base,
+  )
+  const body = turn.preview
+    ? previewLines(turn.reply, cells)
+    : wrap(turn.reply, cells).map((line) => '  ' + ink + line)
+  const text = { cells, user: turn.user, reply: turn.reply, preview: turn.preview, heading, body }
+  textCache.set(turn, text)
+  return text
+}
+
+// Preserve every space at a quoted diff row's wrap boundary.
+function previewLines(text: string, cells: number) {
+  const rows: string[] = []
+  for (const line of text.split('\n')) {
+    const tint = line.startsWith('+ ') ? added : line.startsWith('− ') ? removed : undefined
+    if (!tint) {
+      for (const row of wrap(line, cells)) rows.push('  ' + ink + row)
+      continue
+    }
+    let row = '',
+      used = 0
+    for (const ch of split(line)) {
+      const w = width(ch)
+      if (used + w > cells && row) {
+        rows.push('  ' + tint + row)
+        row = ''
+        used = 0
+      }
+      row += ch
+      used += w
+    }
+    rows.push('  ' + tint + row)
+  }
+  return rows
+}
+
 function conversation(turns: Turn[], size: number) {
   const lines: string[] = []
   const latest = turns.findLast((turn) => turn.work)?.work
   for (const turn of turns) {
-    for (const line of wrap(turn.user, size - 4)) {
-      lines.push(prompt + lilac + '▏ ' + ink + pad(line, size - 2) + base)
-    }
-    lines.push('')
+    const { heading, body } = turnText(turn, size - 4)
+    lines.push(...heading, '')
     const work = turn.work
     if (work) {
       const indicator = work.expanded ? '▾ ' : '▸ '
@@ -59,8 +120,7 @@ function conversation(turns: Turn[], size: number) {
       }
       lines.push('')
     }
-    for (const line of wrap(turn.reply, size - 4)) lines.push('  ' + ink + line)
-    lines.push('', '')
+    lines.push(...body, '', '')
   }
   if (lines.length) lines.length -= 2
   return lines
@@ -125,39 +185,54 @@ function composer(view: Screen, state: Session, cols: number, rows: number) {
     : live?.model && live.model.input + live.model.output === 0
       ? 'Free listing'
       : 'Paid'
-  const caption = live?.stage === 'ready' && !state.stats ? 'Velsa · ' + billing : connection
+  const caption = live?.local
+    ? 'Velsa · Local'
+    : live?.stage === 'ready' && !state.stats
+      ? 'Velsa · ' + billing
+      : connection
   const status =
     lilac +
     '● ' +
     (state.live
       ? fit(
-          (state.live.emma
-            ? 'Emma · '
-            : state.live.quick
-              ? 'Quick · '
-              : state.live.effort
-                ? state.live.effort + ' · '
-                : '') + caption,
+          (state.live.autonomous ? 'Autonomous · ' : '') +
+            (state.live.fullAccess ? 'Full Access · ' : '') +
+            (state.live.emma
+              ? 'Emma · '
+              : state.live.emmaEnabled && !state.live.local && state.live.stage === 'ready'
+                ? 'Emma paused · '
+                : state.live.quick
+                  ? 'Quick · '
+                  : state.live.effort
+                    ? state.live.effort + ' · '
+                    : '') +
+            caption,
           size - 6,
         )
       : mode + muted + '  ·  Offline demo')
-  const shortcut = state.playing
-    ? 'Esc stop'
-    : state.scroll
-      ? 'PgDn latest'
-      : state.live && state.live.stage !== 'ready'
-        ? state.live.stage === 'choose'
-          ? '↑↓ choose   Enter select'
-          : 'Enter to continue'
-        : state.menu
-          ? '↑↓ choose   Enter run   Esc close'
-          : size >= 52
-            ? state.live
-              ? state.live.canUseEmma
-                ? 'F2 Emma   / commands'
-                : '/ commands'
-              : 'F2 mode    / commands'
-            : '/ commands'
+  const shortcut = state.live?.committing
+    ? 'Verifying save'
+    : state.live?.awaitingEdit
+      ? 'PgUp review · Esc cancel'
+      : state.playing
+        ? 'Esc stop'
+        : state.scroll
+          ? 'PgDn newer · Esc latest'
+          : state.live && state.live.stage !== 'ready'
+            ? state.live.stage === 'choose'
+              ? '↑↓ choose   Enter select'
+              : 'Enter to continue'
+            : state.home && !state.menu
+              ? 'Esc back to chat'
+              : state.menu
+                ? '↑↓ choose   Enter run   Esc close'
+                : size >= 52
+                  ? state.live
+                    ? state.live.canUseEmma
+                      ? 'F2 Emma   / commands'
+                      : '/ commands'
+                    : 'F2 mode    / commands'
+                  : '/ commands'
   const info = state.notice || shortcut
   const footer =
     width(status) + width(info) + 4 <= size
@@ -228,7 +303,7 @@ export function layout(state: Session, cols: number, rows: number): Screen {
           ? (state.live.memory?.label ?? 'Chat')
           : 'Setup'
       : '~/workspace')
-  const idle = !state.turns.length
+  const idle = state.home || !state.turns.length
   const compactRows = idle ? 0 : bottom >= 25 ? 5 : bottom >= 16 ? 4 : bottom >= 10 ? 3 : 0
   const indent = compactRows ? compactRows * 2 + 2 : 0
   view.lines[compactRows ? 1 + Math.floor(compactRows / 2) : 1] =
@@ -256,7 +331,9 @@ export function layout(state: Session, cols: number, rows: number): Screen {
           ? 'Memory paused · say “resume memory” to enable'
           : state.live.memory.fallback
             ? 'Session only · local storage unavailable'
-            : 'Relevant memories may go to the active model · /memory'
+            : state.live.local
+              ? 'Local notes and memory · /help'
+              : 'Relevant memories may go to the active model · /memory'
         view.lines[row + 1] = muted + center(fit(notice, cols - 2), cols)
       }
     }
@@ -267,7 +344,10 @@ export function layout(state: Session, cols: number, rows: number): Screen {
   const space = Math.max(0, bottom - first - 1)
   const transcript = conversation(state.turns, size)
   state.pageSize = Math.max(1, space - 1)
+  const previousMax = state.maxScroll
   state.maxScroll = Math.max(0, transcript.length - space)
+  if (state.scroll && state.playing && state.maxScroll > previousMax)
+    state.scroll += state.maxScroll - previousMax
   state.scroll = Math.min(state.scroll, state.maxScroll)
   const from = state.maxScroll - state.scroll
   for (let i = 0; i < space && from + i < transcript.length; i++) {

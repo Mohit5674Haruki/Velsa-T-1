@@ -1,3 +1,4 @@
+import type { Control } from '../core/intents.js'
 import type { LiveChat } from '../core/live-chat.js'
 import { Demo, exampleFor, respond } from '../demo.js'
 import { matchDemoRequest, type DemoAction } from './demo-request.js'
@@ -7,6 +8,9 @@ import { Editor } from './text.js'
 
 const commands = [
   ['workspace', 'Plan a morning from tasks.md'],
+  ['project', 'List Velsa source and docs'],
+  ['autonomous', 'Toggle local multi-step tasks'],
+  ['fullaccess', 'Toggle expanded read access inside velsa -1'],
   ['emma', 'Switch the orb between Auto and Emma'],
   ['schedule', 'Preview a complex task in Emma'],
   ['conflict', 'See a paused edit'],
@@ -14,7 +18,8 @@ const commands = [
   ['stats', 'Toggle session details'],
   ['motion', 'Pause or resume the orb'],
   ['orb', 'Switch Sixel and text rendering'],
-  ['clear', 'Return to the greeting'],
+  ['clear', 'Clear chat and return to the greeting'],
+  ['home', 'Show the big orb without clearing chat'],
   ['help', 'Show keyboard shortcuts'],
   ['model', 'Search or switch models'],
   ['details', 'Expand or fold reply details'],
@@ -24,14 +29,18 @@ const commands = [
   ['low', 'Request low reasoning effort'],
   ['medium', 'Request medium reasoning effort'],
   ['high', 'Request high reasoning effort'],
+  ['local', 'Work offline with notes and memory'],
   ['chatgpt', 'Use ChatGPT plan'],
   ['openrouter', 'Use OpenRouter'],
   ['signout', 'Sign out of ChatGPT'],
   ['exit', 'Close Velsa'],
 ] as const
 type Command = (typeof commands)[number][0]
-const demoOnly = new Set<Command>(['schedule', 'workspace', 'conflict'])
+const demoOnly = new Set<Command>(['schedule', 'conflict'])
 const liveOnly = new Set<Command>([
+  'autonomous',
+  'fullaccess',
+  'project',
   'model',
   'details',
   'limits',
@@ -40,51 +49,11 @@ const liveOnly = new Set<Command>([
   'low',
   'medium',
   'high',
+  'local',
   'chatgpt',
   'openrouter',
   'signout',
 ])
-const sessionRequests = new Map<string, Command>([
-  ['quick mode', 'quick'],
-  ['use instant', 'quick'],
-  ['instant mode', 'quick'],
-  ['use quick mode', 'quick'],
-  ['exit', 'exit'],
-  ['help', 'help'],
-  ['show shortcuts', 'help'],
-  ['show controls', 'help'],
-  ['hide stats', 'stats'],
-  ['stats dikhao', 'stats'],
-  ['आँकड़े दिखाओ', 'stats'],
-  ['pause animation', 'motion'],
-  ['resume animation', 'motion'],
-  ['एनीमेशन रोक दो', 'motion'],
-  ['एनीमेशन चालू करो', 'motion'],
-  ['show details', 'details'],
-  ['hide details', 'details'],
-  ['details dikhao', 'details'],
-  ['विवरण दिखाओ', 'details'],
-  ['emma chalu karo', 'emma'],
-  ['एम्मा चालू करो', 'emma'],
-  ['enable emma', 'emma'],
-  ['disable emma', 'emma'],
-  ['emma off', 'emma'],
-  ['emma on', 'emma'],
-  ['switch model', 'model'],
-  ['model badlo', 'model'],
-  ['मॉडल बदलो', 'model'],
-  ['toggle orb', 'orb'],
-  ['text orb', 'orb'],
-  ['sixel orb', 'orb'],
-  ['quit', 'exit'],
-  ['clear the conversation', 'clear'],
-  ['change model', 'model'],
-  ['choose a model', 'model'],
-  ['show stats', 'stats'],
-  ['pause the animation', 'motion'],
-  ['resume the animation', 'motion'],
-])
-
 export class Session {
   readonly editor = new Editor()
   readonly demo = new Demo()
@@ -96,6 +65,7 @@ export class Session {
   set mode(value: Mode) {
     this.demoMode = value
   }
+  home = false
   graphics = false
   stats = false
   scroll = 0
@@ -120,24 +90,44 @@ export class Session {
   }
 
   get menu() {
-    if (this.live && this.live.stage !== 'ready') return
+    if (
+      this.live &&
+      (this.live.stage !== 'ready' || this.live.awaitingShare || this.live.awaitingEdit)
+    )
+      return
     const value = this.editor.value
     if (this.live && /^\/memory\s/i.test(value)) return
     if (!value.startsWith('/') || value.includes('\n')) return
     const search = value.slice(1).trim().toLowerCase()
-    const available = commands.filter(([name]) =>
-      this.live ? !demoOnly.has(name) : !liveOnly.has(name),
-    )
+    const available = commands.filter(([name]) => {
+      if (!this.live) return !liveOnly.has(name)
+      if (
+        this.live.local &&
+        ['signout', 'model', 'limits', 'emma', 'quick', 'auto', 'low', 'medium', 'high'].includes(
+          name,
+        )
+      )
+        return false
+      return !demoOnly.has(name)
+    })
     const ranked = available
       .map(
         ([name, detail]) =>
           [
             name,
-            this.live && name === 'emma' ? 'High effort for next reply (F2)' : detail,
+            this.live && name === 'workspace'
+              ? 'List local documents'
+              : this.live && name === 'emma'
+                ? 'Toggle persistent high effort (F2)'
+                : detail,
           ] as const,
       )
       .filter(([name, detail]) => name.startsWith(search) || detail.toLowerCase().includes(search))
-    return ranked.sort(([a], [b]) => Number(b.startsWith(search)) - Number(a.startsWith(search)))
+    return ranked.sort(
+      ([a], [b]) =>
+        Number(b === search) - Number(a === search) ||
+        Number(b.startsWith(search)) - Number(a.startsWith(search)),
+    )
   }
   private setDetails(setting: 'on' | 'off' | 'toggle') {
     const work = this.turns.findLast((turn) => turn.work)?.work
@@ -148,7 +138,7 @@ export class Session {
         : 'Ask me to plan your morning to see a sample task'
   }
 
-  private run(name: Command | 'minimal' | 'none', user?: string, action?: DemoAction) {
+  private run(name: Command | 'minimal' | 'none', user?: string, action?: DemoAction | Control) {
     const setting = action && 'setting' in action ? action.setting : 'toggle'
     switch (name) {
       case 'exit':
@@ -164,6 +154,7 @@ export class Session {
       case 'auto':
         this.notice = this.live?.setEffort(name) ?? ''
         break
+      case 'local':
       case 'chatgpt':
       case 'openrouter':
       case 'limits':
@@ -171,6 +162,7 @@ export class Session {
         this.notice =
           this.live?.submit(
             {
+              local: 'use local',
               chatgpt: 'use ChatGPT',
               openrouter: 'use OpenRouter',
               limits: 'check limits',
@@ -182,10 +174,12 @@ export class Session {
         if (this.live?.playing) this.notice = 'Stop the reply before choosing a model'
         else this.live?.showModels()
         break
+      case 'home':
+        this.home = this.turns.length > 0 && !this.home
+        break
       case 'clear':
         if (this.live) this.live.clear()
         else this.demo.clear()
-        this.mode = 'auto'
         break
       case 'stats':
         this.stats = setting === 'toggle' ? !this.stats : setting === 'on'
@@ -216,11 +210,16 @@ export class Session {
         this.notice = 'Emma · sample task'
         this.demo.start(exampleFor(name, user))
         break
+      case 'autonomous':
+      case 'fullaccess':
+      case 'project':
+        this.live?.submit('/' + name)
+        break
       case 'conflict':
       case 'workspace':
       case 'memory':
         if (this.live) {
-          this.live.submit('/memory')
+          this.live.submit('/' + name)
           break
         }
         this.demo.start(exampleFor(name, user))
@@ -238,16 +237,49 @@ export class Session {
     }
   }
 
+  private runDisplay(action: Control) {
+    this.editor.set('')
+    this.scroll = 0
+    return this.run(action.name, undefined, action)
+  }
+
   handle(key: Key, inputWidth: number) {
     const menu = this.menu
     this.notice = ''
+    if (
+      this.live?.committing &&
+      (key === 'interrupt' ||
+        key === 'eof' ||
+        key === 'escape' ||
+        key === 'enter' ||
+        key === 'toggleEmma')
+    ) {
+      this.notice = 'Finishing approved save…'
+      return
+    }
     if (key === 'interrupt' || key === 'eof') {
-      if (this.playing) {
-        if (this.live) this.live.cancel()
-        else this.demo.cancel()
+      if (this.playing || this.live?.awaitingShare || this.live?.awaitingEdit) {
+        if (this.live) {
+          if (this.live.awaitingEdit || this.live.awaitingShare) this.editor.set('')
+          this.live.cancel()
+        } else this.demo.cancel()
         return
       }
       return 'quit'
+    }
+    if (this.live?.awaitingShare || this.live?.awaitingEdit) {
+      if (key === 'escape') {
+        this.editor.set('')
+        this.live.cancel()
+        return
+      }
+      if (key === 'enter') {
+        this.live.submit(this.editor.value)
+        this.editor.set('')
+        this.scroll = 0
+        return
+      }
+      if (key === 'toggleEmma') return
     }
     if (key === 'toggleEmma') {
       if (this.live && this.live.stage !== 'ready') return
@@ -255,16 +287,22 @@ export class Session {
     }
     if (key === 'escape') {
       if (menu) this.editor.set('')
+      else if (this.home) this.home = false
       else if (this.live?.playing) this.live.cancel()
       else if (this.live?.dismissPicker()) this.editor.set('')
       else if (this.live?.privateInput) this.editor.set('')
       else if (this.demo.playing) this.demo.cancel()
-      else this.scroll = 0
+      else {
+        this.live?.resetIntent()
+        this.scroll = 0
+      }
       this.selection = 0
       return
     }
-    if (key === 'pageUp' || key === 'pageDown') {
-      const delta = (key === 'pageUp' ? 1 : -1) * this.pageSize
+    const wheel = key === 'wheelUp' || key === 'wheelDown'
+    if (wheel || key === 'pageUp' || key === 'pageDown') {
+      if (this.home || menu) return
+      const delta = (key === 'pageUp' || key === 'wheelUp' ? 1 : -1) * (wheel ? 3 : this.pageSize)
       this.scroll = Math.max(0, Math.min(this.maxScroll, this.scroll + delta))
       return
     }
@@ -296,14 +334,24 @@ export class Session {
       return
     }
     if (key === 'enter') {
-      const request = this.editor.value.trim()
+      const draft = this.editor.value.trimStart()
+      const request = draft.trimEnd()
       if (!request) return
       const command = menu?.[this.selection]?.[0]
       // A description search or prefix is not an explicit request to discard a session.
       if (
         this.live &&
         command &&
-        ['chatgpt', 'openrouter', 'signout', 'clear', 'exit'].includes(command) &&
+        [
+          'local',
+          'chatgpt',
+          'openrouter',
+          'signout',
+          'clear',
+          'exit',
+          'autonomous',
+          'fullaccess',
+        ].includes(command) &&
         request.toLowerCase() !== '/' + command &&
         !(
           ['chatgpt', 'openrouter'].includes(command) && request.toLowerCase() === '/use ' + command
@@ -319,46 +367,30 @@ export class Session {
         return
       }
       if (this.live) {
-        const phrase = request.toLowerCase().replace(/[.!?।]+$/u, '')
-        const effort = phrase.match(
-          /^(?:set )?(?:reasoning(?: effort)?|effort)(?: to)? (none|minimal|low|medium|high|auto)$/,
-        )?.[1] as 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'auto' | undefined
-        const local =
-          this.live.stage === 'ready'
-            ? (command ?? sessionRequests.get(phrase) ?? effort)
-            : undefined
         if (
           this.live.playing &&
-          (!local || !['stats', 'details', 'motion', 'orb', 'exit'].includes(local))
+          (!command || !['stats', 'details', 'motion', 'orb', 'exit'].includes(command))
         ) {
+          const action = this.live.displayControl(request)
+          if (action) return this.runDisplay(action)
           this.notice = 'Velsa is working · Esc to stop'
           return
         }
         this.editor.set('')
         this.scroll = 0
         this.selection = 0
-        if (local) {
-          if (!command) {
-            if (local === 'motion') this.motion = /pause|रोक/u.test(phrase)
-            if (local === 'orb' && phrase !== 'toggle orb') this.graphics = phrase === 'text orb'
-            if (local === 'stats') {
-              this.stats = !phrase.startsWith('hide')
-              return
-            }
-            if (local === 'details') {
-              this.setDetails(phrase.startsWith('hide') ? 'off' : 'on')
-              return
-            }
-            if (local === 'emma' && this.live.emma === !/(?:disable|off)/.test(phrase)) {
-              this.notice = this.live.emma ? 'Emma already enabled' : 'Emma already off'
-              return
-            }
-          }
-          return this.run(local)
-        } else {
-          this.notice = this.live.submit(request) ?? ''
+        if (command) {
+          this.live.resetIntent()
+          if (command !== 'home') this.home = false
+          return this.run(command)
         }
-        return
+        this.home = false
+        let result: 'quit' | undefined
+        const notice = this.live.submit(this.live.stage === 'ready' ? draft : request, (action) => {
+          if (this.run(action.name, request, action) === 'quit') result = 'quit'
+        })
+        if (notice) this.notice = notice
+        return result
       }
       const previous = this.demo.turns.at(-1)
       const action = menu ? undefined : matchDemoRequest(request, previous?.scenario)
@@ -372,6 +404,7 @@ export class Session {
       this.editor.set('')
       this.scroll = 0
       this.selection = 0
+      if (name !== 'home') this.home = false
       if (name) return this.run(name, action ? request : undefined, action)
       this.demo.start(respond(request, previous))
       return

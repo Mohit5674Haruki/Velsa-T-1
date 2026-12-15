@@ -1,5 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 
+import { Vault } from './vault.js'
+import type { KeyStore } from '../core/key-store.js'
+
 export type Fact = {
   topic: string
   category: 'preference' | 'decision' | 'detail' | 'task' | 'temporary' | 'language' | 'habit'
@@ -17,9 +20,42 @@ export type Entry = Fact & {
 export class MemoryStore {
   private version: number
   private dirty = false
+  static open(db: DatabaseSync, keys?: KeyStore, encrypt = false) {
+    const version = db.prepare('PRAGMA user_version').get()?.user_version
+    if (version !== 2 && !encrypt) return new MemoryStore(db, true)
+    if (!keys) throw new Error('Memory key storage unavailable')
+    if (version === 0) new MemoryStore(db, true)
+    const vault = new Vault(db, keys, encrypt)
+    return new MemoryStore(vault.working, true, vault)
+  }
+  get encrypted() {
+    return !!this.vault
+  }
+  access<T>(fn: () => T) {
+    if (!this.vault) return fn()
+    return this.vault.run((reloaded) => {
+      if (reloaded) this.dirty = true
+      return fn()
+    })
+  }
+  saveChat(provider: string, history: string) {
+    this.db.prepare('INSERT OR REPLACE INTO checkpoint VALUES(1,?,?)').run(provider, history)
+  }
+  readChat(provider: string) {
+    const row = this.db.prepare('SELECT history FROM checkpoint WHERE provider=?').get(provider)
+    return typeof row?.history === 'string' ? row.history : undefined
+  }
+  clearChat() {
+    if (this.vault) this.db.exec('DELETE FROM checkpoint')
+  }
+  private changed() {
+    this.dirty = true
+    this.clearChat()
+  }
   constructor(
     private readonly db: DatabaseSync,
     readonly persistent: boolean,
+    private readonly vault?: Vault,
   ) {
     db.exec('PRAGMA busy_timeout=1500; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY')
     this.transaction(() => {
@@ -68,7 +104,7 @@ export class MemoryStore {
   }
   expire(now: number) {
     const removed = this.db.prepare('DELETE FROM entries WHERE expires <= ?').run(now)
-    if (removed.changes) this.dirty = true
+    if (removed.changes) this.changed()
     this.db.prepare('DELETE FROM observations WHERE updated <= ?').run(now - 7 * 86400000)
   }
   putFacts(facts: Fact[], now: number) {
@@ -90,14 +126,18 @@ export class MemoryStore {
             fact.topic,
             fact.category,
             fact.value,
-            'stated',
+            old && old.value !== fact.value
+              ? 'corrected'
+              : old?.source === 'corrected'
+                ? 'corrected'
+                : 'stated',
             1,
             fact.importance,
             now,
             fact.expires,
           )
         this.db.prepare('DELETE FROM observations WHERE topic=?').run(fact.topic)
-        if (old && old.value !== fact.value) this.dirty = true
+        if (old && old.value !== fact.value) this.changed()
         return Number(row?.id)
       }),
     )
@@ -114,7 +154,7 @@ export class MemoryStore {
         .get(value, now, id)
       if (!changed) return false
       this.db.prepare('DELETE FROM observations WHERE topic=?').run(String(changed.topic))
-      this.dirty = true
+      this.changed()
       return true
     })
   }
@@ -123,7 +163,7 @@ export class MemoryStore {
       const row = this.db.prepare('DELETE FROM entries WHERE id=? RETURNING topic').get(id)
       if (!row) return false
       this.db.prepare('DELETE FROM observations WHERE topic=?').run(String(row.topic))
-      this.dirty = true
+      this.changed()
       return true
     })
   }
@@ -152,5 +192,6 @@ export class MemoryStore {
   }
   close() {
     this.db.close()
+    this.vault?.close()
   }
 }

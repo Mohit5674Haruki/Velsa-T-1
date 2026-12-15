@@ -1,0 +1,35 @@
+VELSA  1.0.0                                        Windows x64
+
+Open the extracted folder in Windows Terminal. Use Node.js 26 or newer.
+The Windows ZIP includes the runtime packages. Extract it before launching.
+
+    .\velsa.cmd --doctor        Check the installation with disposable data
+    .\velsa.cmd                 Resume a connection or start locally
+    .\velsa.cmd --local         Start without connecting to a model
+
+In Velsa, type one line at a time. Use your own filenames if these exist.
+
+    Remember that I prefer two priorities in my daily plans
+    Create Tasks.md: Review design
+    Yes, save it
+    Append to Tasks.md: Invoice due at noon
+    Yes, save it
+    Append to Tasks.md: Organize photos
+    Yes, save it
+    Plan my day from Tasks.md and save it as Today.md
+    Change line 3 to 2. Review design at 2 pm
+    Yes, save it
+
+Review each diff first. Esc cancels. Look in workspace for your saved notes.
+Local planning organizes one task per line. A checked box means completed.
+For AI chat, type "use ChatGPT" or "use OpenRouter". Availability and billing
+depend on the connection. Approve sharing separately from saving.
+
+    /memory    See saved details          /stats      Check mode and usage
+    /local     Return to local mode       /help       Show more controls
+    /home      Show the orb               /exit       Close Velsa
+
+Local memory is shared by Velsa copies in your Windows user account.
+Use --session-only for temporary memory. Approved file saves persist.
+Use --text --still for reduced motion and text graphics.
+See README.md for account setup, privacy, editing limits and troubleshooting.

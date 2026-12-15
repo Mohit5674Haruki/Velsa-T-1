@@ -11,8 +11,10 @@ import { Session } from './terminal/session.js'
 import { enterScreen, leaveScreen, Output, Painter } from './terminal/writer.js'
 
 const usage = [
-  'Velsa · ChatGPT, OpenRouter and offline terminal demo',
-  'Usage: velsa.cmd [--chatgpt | --openrouter | --demo] [--session-only] [--text | --sixel] [--still] [--24fps]',
+  'Velsa · Local notes, ChatGPT, OpenRouter and offline terminal demo',
+  'Usage: velsa.cmd [--local | --chatgpt | --openrouter | --demo] [--session-only | --encrypt-memory] [--text | --sixel] [--still] [--24fps]',
+  'Use --local for notes, memory and daily plans without signing in. Use --demo for scripted examples.',
+  'Use --doctor to check this installation with disposable data, or --version to show the release.',
   'Open in a terminal. Ask in plain language. Ctrl+C stops a reply or exits.',
   'Use --chatgpt for browser sign-in or say "use ChatGPT". A saved ChatGPT login resumes on startup. Use --openrouter for OpenRouter. Windows can remember your key after a successful reply. Use --session-only to skip storage.',
 ].join('\n')
@@ -25,9 +27,12 @@ function run(
   resume: boolean,
   store?: KeyStore,
   preferences?: KeyStore,
+  memoryKeys?: KeyStore,
 ) {
   const { stdin, stdout } = process
-  const memory = demo ? undefined : openMemory(args.includes('--session-only'))
+  const memory = demo
+    ? undefined
+    : openMemory(args.includes('--session-only'), memoryKeys, args.includes('--encrypt-memory'))
   let review: NodeJS.Timeout | undefined
   let renderTimer: NodeJS.Timeout | undefined
   const live = demo
@@ -137,26 +142,45 @@ function run(
   stdin.on('data', onInput)
   stdout.on('resize', onResize)
   stdout.write(enterScreen)
-  live?.startWith(process.env.OPENROUTER_API_KEY, args.includes('--chatgpt'), resume)
+  if (live) void live.recoverEdits()
+  if (args.includes('--local')) live?.startLocal(process.env.OPENROUTER_API_KEY)
+  else
+    live?.startWith(
+      process.env.OPENROUTER_API_KEY,
+      args.includes('--chatgpt'),
+      resume,
+      !args.includes('--openrouter'),
+    )
   display.update(true)
   timers()
 }
 
 const args = process.argv.slice(2)
 const options = new Set([
+  '--local',
   '--chatgpt',
   '--openrouter',
   '--session-only',
+  '--encrypt-memory',
   '--demo',
   '--still',
   '--text',
   '--sixel',
   '--24fps',
 ])
-if (args.includes('--help') || args.includes('-h')) {
+if (args.length === 1 && args[0] === '--doctor') {
+  const { diagnose } = await import('./core/diagnose.js')
+  if (!(await diagnose())) process.exitCode = 1
+} else if (args.length === 1 && args[0] === '--version') {
+  const { version } = await import('./core/diagnose.js')
+  console.log('Velsa ' + version)
+} else if (args.includes('--help') || args.includes('-h')) {
   console.log(usage)
 } else if (
-  ['--chatgpt', '--openrouter', '--demo'].filter((flag) => args.includes(flag)).length > 1 ||
+  ['--local', '--chatgpt', '--openrouter', '--demo'].filter((flag) => args.includes(flag)).length >
+    1 ||
+  (args.includes('--encrypt-memory') &&
+    (args.includes('--session-only') || args.includes('--demo'))) ||
   args.some((arg) => !options.has(arg)) ||
   (args.includes('--text') && args.includes('--sixel'))
 ) {
@@ -172,7 +196,8 @@ if (args.includes('--help') || args.includes('-h')) {
     !args.includes('--still'),
     args.includes('--24fps') ? 24 : orbFps,
     args.includes('--demo'),
-    !args.includes('--demo') &&
+    !args.includes('--local') &&
+      !args.includes('--demo') &&
       !args.includes('--openrouter') &&
       !args.includes('--session-only') &&
       (await hasPlanSession()),
@@ -182,5 +207,8 @@ if (args.includes('--help') || args.includes('-h')) {
     args.includes('--demo') || args.includes('--session-only')
       ? undefined
       : await windowsKeyStore('Velsa.Terminal', 'model-choice'),
+    args.includes('--demo') || args.includes('--session-only')
+      ? undefined
+      : await windowsKeyStore('Velsa.Memory', 'database-v2'),
   )
 }

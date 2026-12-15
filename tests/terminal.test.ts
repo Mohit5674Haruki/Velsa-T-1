@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { stripVTControlCharacters as plain } from 'node:util'
 import { spawnSync } from 'node:child_process'
+import { Keys } from '../src/terminal/keys.js'
 import { example } from '../src/demo.js'
 import { layout } from '../src/terminal/layout.js'
 import { Session } from '../src/terminal/session.js'
@@ -9,6 +10,22 @@ import { width } from '../src/terminal/text.js'
 import { Painter, Output } from '../src/terminal/writer.js'
 import { frameAt, orbPixels, palettes } from '../src/terminal/orb.js'
 import { sixel } from '../src/terminal/sixel.js'
+
+await test('mouse wheel scrolls the transcript without inserting mouse reports into drafts', () => {
+  const keys = new Keys()
+  const s = new Session(false)
+  s.turns.push({ user: 'hello', reply: 'many lines\n'.repeat(80) })
+  s.editor.set('draft')
+  layout(s, 90, 30)
+  assert.deepEqual(keys.read('\x1b[<64;'), [])
+  for (const key of keys.read('8;12M\x1b[<64;8;12M\x1b[<0;9;15M')) s.handle(key, 70)
+  assert.equal(s.scroll, 6)
+  for (const key of keys.read('\x1b[<65;8;12M')) s.handle(key, 70)
+  assert.equal(s.scroll, 3)
+  assert.equal(s.editor.value, 'draft')
+  s.handle('escape', 70)
+  assert.equal(s.scroll, 0)
+})
 
 await test('greeting, stream, menu, resize and multiline draft stay within the viewport', () => {
   const s = new Session(true, 20)

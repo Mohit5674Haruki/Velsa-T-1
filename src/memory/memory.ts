@@ -1,8 +1,19 @@
+import type { KeyStore } from '../core/key-store.js'
 import { DatabaseSync } from 'node:sqlite'
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { MemoryStore, type Entry } from './store.js'
-import { languages, learnFacts, normalize, relevant, safeNote } from './learning.js'
+import {
+  languages,
+  learnFacts,
+  normalize,
+  relevant,
+  safeNote,
+  looksLikeQuestion,
+  memoryTerms,
+  recallTopic,
+  searchTerms,
+} from './learning.js'
 
 export type Context = {
   local?: string
@@ -31,12 +42,42 @@ export class PersonalMemory {
     private readonly clock = Date.now,
     readonly fallback = false,
   ) {}
+  // Expose a number only. Never interpolate arbitrary memory text into a document request.
+  get dailyPriorities() {
+    if (this.paused) return
+    try {
+      const value = this.store.access(
+        () =>
+          this.store
+            .entries()
+            .find((row) => row.category === 'preference' && row.topic === 'daily priorities')
+            ?.value,
+      )
+      if (value && /^[1-9]$/u.test(value)) return Number(value)
+    } catch {
+      this.idleError = true
+    }
+  }
+  get replyLanguage() {
+    if (this.paused) return
+    try {
+      const language = this.store.access(
+        () => this.store.entries().find((row) => row.category === 'language')?.value,
+      )
+      if (language && languages.includes(language)) return language
+    } catch {
+      this.idleError = true
+    }
+  }
+
   get label() {
     if (this.paused) return 'Memory paused'
     return this.fallback
       ? 'Memory unavailable · session only'
       : this.store.persistent
-        ? 'Local memory'
+        ? this.store.encrypted
+          ? 'Encrypted memory'
+          : 'Local memory'
         : 'Session memory'
   }
   close() {
@@ -45,14 +86,20 @@ export class PersonalMemory {
   review() {
     if (this.paused) return
     try {
-      this.store.reflect(this.clock())
+      this.store.access(() => this.store.reflect(this.clock()))
     } catch {
       this.idleError = true
     }
   }
   greeting(base: string) {
+    if (this.paused) return base
     try {
-      const entries = this.store.entries().filter((e) => !e.expires || e.expires > this.clock())
+      const entries = this.store
+        .access(() => this.store.entries())
+        .filter((e) => !e.expires || e.expires > this.clock())
+      const language = entries.find((e) => e.category === 'language')?.value
+      if (language === 'Hindi') return 'नमस्ते, सर।'
+      if (language === 'Hinglish') return 'Namaste, sir.'
       if (!entries.length) return base
       if (entries.some((e) => e.category === 'task') && Math.random() < 0.5)
         return 'Welcome back, sir. Pick up where we left off?'
@@ -64,9 +111,11 @@ export class PersonalMemory {
   }
 
   private browse(entries: Entry[], query = '') {
-    const term = normalize(query)
-    const results = entries.filter((e) =>
-      normalize(e.topic + ' ' + e.value + ' ' + e.category).includes(term),
+    const term = searchTerms(query)
+    const results = entries.filter(
+      (e) =>
+        searchTerms(e.topic + ' ' + e.value + ' ' + e.category).includes(term) ||
+        normalize(e.topic + ' ' + e.value + ' ' + e.category).includes(normalize(query)),
     )
     const lines = results.slice(0, 30).map((e) => {
       const tag =
@@ -86,7 +135,11 @@ export class PersonalMemory {
       )
     })
     return [
-      this.label + ' · ' + results.length + ' entries. Relevant details go to the active model.',
+      this.label +
+        ' · ' +
+        results.length +
+        (results.length === 1 ? ' entry' : ' entries') +
+        '. In AI chat, relevant details may go to the model.',
       ...lines,
       results.length > 30 ? 'Showing the latest 30. Search memory to narrow the list.' : '',
       guidance,
@@ -102,14 +155,21 @@ export class PersonalMemory {
       /^(?:forget|delete|remove)\s+(?:memory\s+)?(?:about\s+)?(?:my\s+)?(.+)$/i,
     )
     if (remove) {
-      const needle = normalize(remove[1]!)
+      const needle = memoryTerms(remove[1]!)
       if (!needle || /^(all|everything|all memories)$/.test(needle))
         return 'Choose one entry by number. ' + guidance
-      const matches = rows.filter((e) => String(e.id) === needle || normalize(e.topic) === needle)
+      const matches = rows.filter((e) => String(e.id) === needle || memoryTerms(e.topic) === needle)
       if (matches.length !== 1)
         return 'No unique match. Browse memory and specify the entry number.'
       const id = matches[0]!.id
       return this.store.forget(id) ? 'Forgot #' + id + '. ' + changed : 'Entry no longer exists.'
+    }
+    const byTopic = request.match(/^(?:correct|update|change) my (.{1,55}?) to (.+)$/i)
+    if (byTopic) {
+      const matches = rows.filter((e) => memoryTerms(e.topic) === memoryTerms(byTopic[1]!))
+      if (matches.length !== 1)
+        return 'No unique match. Browse memory and specify the entry number.'
+      request = 'edit ' + matches[0]!.id + ' ' + byTopic[2]
     }
     const edit = request.match(
       /^(?:edit|correct|update)\s+(?:memory\s+)?#?(\d+)\s+(?:to\s+)?(.+)$/i,
@@ -118,7 +178,10 @@ export class PersonalMemory {
       const entry = rows.find((e) => e.id === Number(edit[1]))
       if (!entry) return 'No entry with that number.'
       const value = edit[2]!.trim()
-      if (!safeNote(value)) return 'No change. Use one short statement without credentials.'
+      if (!safeNote(value) || looksLikeQuestion(value))
+        return 'No change. Use one short statement without credentials.'
+      if (entry.topic === 'daily priorities' && !/^[1-9]$/u.test(value))
+        return 'Choose a priority count from 1 to 9.'
       if (entry.category === 'language' && !languages.includes(value))
         return 'Choose English, Hindi or Hinglish.'
       return this.store.correct(entry.id, value, now)
@@ -136,7 +199,62 @@ export class PersonalMemory {
     return guidance
   }
 
-  prepare(input: string): Context {
+  checkpoint(action: 'save' | 'resume' | 'delete', provider: string, history: string) {
+    if (this.paused) return { message: 'Memory is paused.' }
+    if (!this.store.encrypted)
+      return {
+        message:
+          'Saved chats require encrypted memory. Start Velsa with --encrypt-memory to upgrade local storage.',
+      }
+    try {
+      return this.store.access(() => {
+        this.store.expire(this.clock())
+        const reset = this.store.invalidate()
+        if (action === 'delete') {
+          this.store.clearChat()
+          return { message: 'Saved chat cleared.', reset: true }
+        }
+        if (action === 'save') {
+          if (reset || history === '[]') return { message: 'No current chat to save.', reset }
+          if (
+            /sk-[\w-]{12,}|password|api[ _-]?key|access token|private key|passcode|off the record|keep this private|do not save|don['’]t save/iu.test(
+              history,
+            )
+          )
+            return { message: 'This chat may include sensitive details. Nothing saved.' }
+          this.store.saveChat(provider, history)
+          return {
+            message:
+              'Saved recent chat locally for ' +
+              provider +
+              '. This replaces the previous saved chat.',
+          }
+        }
+        const saved = this.store.readChat(provider)
+        return saved
+          ? {
+              message:
+                'Resumed saved chat. Recent messages will go to ' +
+                provider +
+                ' on your next reply.',
+              saved,
+              reset,
+            }
+          : { message: 'No saved chat for ' + provider + '.', reset }
+      })
+    } catch {
+      return { message: offline, reset: true }
+    }
+  }
+
+  prepare(input: string, localOnly = false): Context {
+    try {
+      return this.store.access(() => this.process(input, localOnly))
+    } catch {
+      return { local: offline, reset: true, notes: [] }
+    }
+  }
+  private process(input: string, localOnly: boolean): Context {
     if (
       /sk-(?:or-|proj-)?[a-z0-9_-]{12,}|(?:api[ _-]?key|password|passcode|access token|refresh token)\s*(?:is |[:=])\s*\S+/i.test(
         input,
@@ -159,7 +277,7 @@ export class PersonalMemory {
         notes: [],
         local:
           (pause
-            ? 'Memory paused for this session. No learning or recall. New chat messages still go to the model.'
+            ? 'Memory paused for this session. No learning or recall. AI chat still sends new messages to the model.'
             : 'Memory resumed.') + (reset ? ' ' + changed : ''),
       }
     }
@@ -180,14 +298,25 @@ export class PersonalMemory {
       command = line
     if (/^(?:yaad rakho|याद रखो)\s+/iu.test(line))
       command = line.replace(/^(?:yaad rakho|याद रखो)\s+/iu, 'remember ')
+    if (/^(?:correct|update|change) my (?:name|reply style|favou?rite .+?|fav .+?) to /i.test(line))
+      command = line
     const search = line.match(/^(?:search|find)(?: my)? memor(?:y|ies)(?: for)? (.+)$/i)
     if (search) command = 'search ' + search[1]
+    if (command && /[?？]$/u.test(input.trim()) && !/^(?:search|find) /i.test(command))
+      return {
+        local: 'No changes made. Use “show memory” to review entries.',
+        notes: [],
+        reset: false,
+      }
+    const topic = localOnly ? recallTopic(line) : undefined
     if (this.paused)
       return {
         reset: false,
         notes: [],
         local:
-          command === undefined ? undefined : 'Memory is paused. Say “resume memory” to access it.',
+          command === undefined && !topic
+            ? undefined
+            : 'Memory is paused. Say “resume memory” to access it.',
       }
     const local = (text: string): Context => ({
       local: text,
@@ -198,6 +327,18 @@ export class PersonalMemory {
       const now = this.clock()
       this.store.expire(now)
       if (command !== undefined) return local(this.manage(command, this.store.entries(), now))
+      if (topic) {
+        const row = this.store
+          .entries()
+          .find(
+            (entry) =>
+              memoryTerms(entry.topic) === topic &&
+              entry.source !== 'inferred' &&
+              safeNote(entry.value),
+          )
+        if (!row) return local('No saved answer for that. Try “show memory”.')
+        return local(row.topic + ' · ' + row.value + '\nSaved memory #' + row.id)
+      }
       if (
         /^(?:restore automatic (?:language )?matching|auto language|match my language|switch back to automatic language matching)$/i.test(
           line,
@@ -245,7 +386,7 @@ export class PersonalMemory {
   }
 }
 
-export function openMemory(sessionOnly: boolean) {
+export function openMemory(sessionOnly: boolean, keys?: KeyStore, encrypt = false) {
   if (!sessionOnly) {
     let db: DatabaseSync | undefined
     try {
@@ -263,7 +404,7 @@ export function openMemory(sessionOnly: boolean) {
       const stat = lstatSync(file, { throwIfNoEntry: false })
       if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error()
       db = new DatabaseSync(file)
-      return new PersonalMemory(new MemoryStore(db, true))
+      return new PersonalMemory(MemoryStore.open(db, keys, encrypt))
     } catch {
       db?.close()
     }

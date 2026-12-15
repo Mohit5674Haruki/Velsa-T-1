@@ -21,6 +21,25 @@ export function safeNote(text: string) {
   )
 }
 
+// Match the same personal topic across scripts without changing the saved wording.
+export function memoryTerms(input: string) {
+  return normalize(input)
+    .split(' ')
+    .map((word) => {
+      if (['naam', 'नाम'].includes(word)) return 'name'
+      if (['rang', 'रंग'].includes(word)) return 'color'
+      if (['pasandida', 'pasandidaa', 'पसंदीदा'].includes(word)) return 'favorite'
+      return word
+    })
+    .join(' ')
+}
+
+export function looksLikeQuestion(text: string) {
+  return /[?？]|(?:^|\s)(?:kya|kaun|kab|kahan|kaisa|kaisi|क्या|कौन|कब|कहाँ|कहां|कैसा|कैसी|what|which|who|where|when|why|how)(?=\s|$|[.,!।])/iu.test(
+    text,
+  )
+}
+
 function subject(input: string) {
   return normalize(input).replace(/^(?:my|the|a|an) /, '')
 }
@@ -30,11 +49,11 @@ function style(text: string) {
   )
 }
 export function learn(text: string, now: number, explicit = false): Fact | undefined {
-  if (!safeNote(text) || /[?？]/u.test(text)) return
+  if (!safeNote(text) || looksLikeQuestion(text)) return
   const line = text
     .trim()
     .replace(/[.!।]+$/u, '')
-    .replace(/^(?:actually|correction|update)[,:]?\s+/i, '')
+    .replace(/^(?:actually|correction|update|asal mein|असल में)[,:]?\s+/i, '')
   if (!line || /[.!।]\s+/u.test(line)) return
   function fact(
     topic: string,
@@ -44,6 +63,23 @@ export function learn(text: string, now: number, explicit = false): Fact | undef
     expires: number | null = null,
   ): Fact {
     return { topic, value, category, importance, expires }
+  }
+  const preferenceLine = line.replace(
+    /^(\w+) (?:daily )?priorities (?:suit me|work (?:best )?for me)$/iu,
+    'I prefer $1 priorities',
+  )
+  const priority =
+    /^(?:(?:i (?:prefer|like|want)|(?:please )?(?:use|keep|give me)) (?:only |at most )?(one|two|three|four|five|six|seven|eight|nine|[1-9]) (?:top |main |daily )?priorit(?:y|ies)(?: (?:in|for|on) (?:my |each |every )?(?:daily |day |morning )?plans?| (?:per|each|every|a) day)?|(?:my )?daily plans? (?:should have|should include|should list) ([1-9]) priorit(?:y|ies)|(?:mere |har )?(?:daily |aaj ke )?plan mein ([1-9]) priorities rakho|मेरी (?:दैनिक )?योजना में ([1-9१-९]) प्राथमिकताएँ रखो)$/iu.exec(
+      preferenceLine,
+    )
+  if (priority) {
+    const value = (priority[1] ?? priority[2] ?? priority[3] ?? priority[4]!).toLowerCase()
+    const digits = '१२३४५६७८९'
+    const count =
+      Number(value) ||
+      digits.indexOf(value) + 1 ||
+      ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].indexOf(value) + 1
+    return fact('daily priorities', String(count), 'preference', 4)
   }
   const language = line.match(
     /^(?:from now on,?\s+)?(?:please\s+)?(?:(?:speak|reply|respond|answer|talk)(?: to me)?\s+)?(?:only in |only |in )?(english|hindi|hinglish)(?: only| mein hi baat karo| mein baat karo)?$/i,
@@ -68,7 +104,7 @@ export function learn(text: string, now: number, explicit = false): Fact | undef
   if (/\b(?:not|no longer|never|used to|no more|nahi|nahin)\b|नहीं/iu.test(line)) return
   const reversed = line.match(/^(.{1,48}?) is my (?:favou?rite|fav) ([\p{L}\p{M} ]{1,35})$/iu)
   if (reversed && !/^(?:what|which|who|why|how|where|when|tell|guess|do|can|is)\b/i.test(line))
-    return fact('favorite ' + subject(reversed[2]!), reversed[1]!, 'preference', 4)
+    return fact('favorite ' + memoryTerms(subject(reversed[2]!)), reversed[1]!, 'preference', 4)
   const short = line.match(
     /^(?:please )?keep (?:your )?(replies|answers|responses) (short|concise|brief|detailed)(?: by default| from now on)?$/i,
   )
@@ -77,24 +113,23 @@ export function learn(text: string, now: number, explicit = false): Fact | undef
     /^(?:my name is|my name['’]s|you can call me|mera naam|मेरा नाम)\s+(.{1,60}?)(?: hai| है)?$/iu,
   )
   if (name) return fact('name', name[1]!, 'detail', 4)
-  const favorite = line.match(
-    /^(?:my|mera|meri)\s+(?:favorite|favourite|fav)\s+(.{1,40}?)\s+(?:is\s+|:\s*)?(.+?)(?: hai)?$/i,
-  )
+  const favorite = line
+    .replace(/\bpasandidaa?\b/i, 'favorite')
+    .match(
+      /^(?:my|mera|meri)\s+(?:favorite|favourite|fav)\s+(.{1,40}?)\s+(?:is\s+|:\s*)?(.+?)(?: hai)?$/i,
+    )
   if (favorite) {
-    const phrase = line.replace(/^(?:my|mera|meri)\s+(?:favorite|favourite|fav)\s+/i, '')
+    const phrase = line.replace(
+      /^(?:my|mera|meri)\s+(?:favorite|favourite|fav|pasandidaa?)\s+/i,
+      '',
+    )
     const parts = phrase.split(/\s+is\s+|:\s*/i)
     const topic = parts.length === 2 ? parts[0]! : favorite[1]!
     const value = parts.length === 2 ? parts[1]! : favorite[2]!
-    return fact(
-      'favorite ' + (subject(topic) === 'rang' ? 'color' : subject(topic)),
-      value,
-      'preference',
-      4,
-    )
+    return fact('favorite ' + memoryTerms(subject(topic)), value, 'preference', 4)
   }
-  const hindi = line.match(/^मेरा पसंदीदा (.+?) (.+?) है$/u)
-  if (hindi)
-    return fact('favorite ' + (hindi[1] === 'रंग' ? 'color' : hindi[1]), hindi[2]!, 'preference', 4)
+  const hindi = line.match(/^(?:मेरा|मेरी) पसंदीदा (.+?) (.+?) है$/u)
+  if (hindi) return fact('favorite ' + memoryTerms(hindi[1]!), hindi[2]!, 'preference', 4)
   const preference = line.match(
     /^(?:i (?:prefer|like|love)|mujhe|मुझे)\s+(.+?)(?: pasand hai| पसंद है)?$/iu,
   )
@@ -146,21 +181,67 @@ export function learnFacts(input: string, now: number, explicit = false): Fact[]
 }
 
 const stop = new Set(
-  'what is are my me do the for to about and you tell i we a an this of can please why how who which was did'.split(
+  'what is are my me do the for to about and you tell i we a an this of can please why how who which was did favorite mera meri mere hai hain mujhe kya kaun aur मेरा मेरी मेरे है हैं मुझे क्या कौन और'.split(
     ' ',
   ),
 )
+// Small local concept groups keep search deterministic and offline.
+const groups = [
+  'coffee espresso cappuccino latte कॉफी',
+  'tea chai चाय',
+  'movie movies film films cinema फिल्म',
+  'music songs song gaane गाने संगीत',
+  'birthday birthdate janamdin जन्मदिन',
+  'travel trip vacation holiday यात्रा',
+  'workout gym exercise fitness व्यायाम',
+  'database databases sqlite db',
+  'deadline due deadlines',
+  'job occupation profession पेशा',
+  'food cuisine khana खाना',
+]
+const concepts = new Map(
+  groups.flatMap((group) => {
+    const words = group.split(' ')
+    return words.map((word) => [word, words[0]!] as const)
+  }),
+)
+export function searchTerms(input: string) {
+  return memoryTerms(input)
+    .split(' ')
+    .map((word) => concepts.get(word) ?? word)
+    .join(' ')
+}
+// Local answers use an exact saved topic. Similar words or unrelated
+// high-ranking preferences must not turn into unsupported personal claims.
+export function recallTopic(input: string) {
+  const line = memoryTerms(input)
+  if (/^(?:what is my name|what s my name|who am i|mera name kya hai|मेरा name क्या है)$/u.test(line))
+    return 'name'
+  if (
+    /^(?:how many (?:daily )?priorities (?:do i prefer|do i like|did i ask for|do i have)|what is my (?:daily )?priority limit)$/u.test(
+      line,
+    )
+  )
+    return 'daily priorities'
+  const match =
+    /^(?:what is my|what s my|tell me my) ([\p{L}\p{M} ]{1,60})$/u.exec(line) ??
+    /^(?:mera|meri|मेरा|मेरी) (favorite [\p{L}\p{M} ]{1,48}) (?:kya hai|क्या है)$/u.exec(line)
+  return match?.[1]
+}
+
 function terms(text: string) {
   return new Set(
-    normalize(text)
+    searchTerms(text)
       .split(' ')
       .filter((t) => t.length > 1 && !stop.has(t)),
   )
 }
 export function relevant(entries: Entry[], query: string) {
   const words = terms(query)
-  if ([...words].some((w) => ['rang', 'रंग'].includes(w))) words.add('color')
-  if (words.has('naam') || words.has('नाम')) words.add('name')
+  const broadPreference =
+    /^(?:(?:what (?:do i (?:like|prefer)|are my (?:preferences|favou?rites))|mujhe kya pasand hai|मुझे क्या पसंद है)|(?:list|show|tell me) my (?:preferences|favou?rites))$/iu.test(
+      normalize(query),
+    )
   const ranked = entries
     .filter((e) => e.category !== 'language' && safeNote(e.value))
     .map((entry) => {
@@ -173,13 +254,14 @@ export function relevant(entries: Entry[], query: string) {
         )
       )
         return { entry, score: 0 }
-      const always =
-        entry.topic === 'reply style' || entry.topic === 'name' || entry.topic === 'name'
-      const preferences =
-        entry.category === 'preference' &&
-        /\b(?:like|prefer|preferences|favourites|favorites|pasand)\b/i.test(query)
+      const always = entry.topic === 'reply style' || entry.topic === 'name'
+      const preferences = entry.category === 'preference' && broadPreference
       const planning =
-        entry.category === 'task' && /\b(?:plan|pending|todo|tasks?|unfinished)\b/i.test(query)
+        (entry.category === 'task' && /\b(?:plan|pending|todo|tasks?|unfinished)\b/i.test(query)) ||
+        (entry.topic === 'daily priorities' &&
+          /\bplan (?:my |the )?(?:day|today|morning|tomorrow)\b|\bdaily plan\b|आज की योजना/iu.test(
+            query,
+          ))
       const decision =
         entry.category === 'decision' && /decid|decision|chose|choose|pick/i.test(query)
       return {

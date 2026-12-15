@@ -1,6 +1,6 @@
 {
   "name": "velsa",
-  "version": "0.1.0-m1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Velsa · personal terminal assistant",
@@ -8,7 +8,11 @@
     "node": ">=26.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node build-workspace.mjs",
+    "start": "node dist/src/cli.js",
+    "doctor": "node dist/src/cli.js --doctor",
+    "rehearse": "npm run build && node --test dist/tests/release.test.js",
+    "release": "npm run build && powershell.exe -NoProfile -NonInteractive -File .\\pack-release.ps1",
     "demo": "node dist/src/cli.js --demo",
     "format": "prettier --write src tests package.json tsconfig.json eslint.config.js",
     "check": "prettier --check src tests package.json tsconfig.json eslint.config.js && tsc --noEmit && eslint src tests && npm run build && npm test",

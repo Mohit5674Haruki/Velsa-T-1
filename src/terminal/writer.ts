@@ -3,8 +3,8 @@ import { background, frameAt, orbFps, OrbFrames, orbPixels, palettes, type Mode 
 
 const reset = '\x1b[0m'
 const paper = color(background, true)
-export const enterScreen = '\x1b[?1049h\x1b[?7l\x1b[?2004h'
-export const leaveScreen = reset + '\x1b[?25h\x1b[?2004l\x1b[?7h\x1b[?1049l'
+export const enterScreen = '\x1b[?1049h\x1b[?7l\x1b[?2004h\x1b[?1006h\x1b[?1000h'
+export const leaveScreen = reset + '\x1b[?1000l\x1b[?1006l\x1b[?25h\x1b[?2004l\x1b[?7h\x1b[?1049l'
 const at = (row: number, col: number) => '\x1b[' + (row + 1) + ';' + (col + 1) + 'H'
 
 function sameArea(a?: OrbArea, b?: OrbArea) {

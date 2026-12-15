@@ -1,6 +1,6 @@
 # Velsa v0.1 · Coding plan
 
-**13 December 2026 · M1 accepted · M2 implemented · Live account check pending**
+**15 December 2026 · Velsa 0.1.0 · M7 local release verified · live account checks pending**
 
 Start with [the product decisions](./PLAN.md) and [the orb preview](./terminal-orb.html). This file defines how to build and verify them. Work only in `C:\Users\mohit\OneDrive\Desktop\velsa -1`. Set the working directory explicitly even if the chat opens elsewhere. The earlier projects are off limits, including for reference. Preserve both HTML studies.
 
@@ -87,6 +87,10 @@ Provide `/memory` to browse, search, correct and forget entries. Invalidate affe
 
 **Pass when** restarting preserves a casual preference and a decision, a simulated clock expires temporary information, and a correction survives another restart. Delete the preference, run reflection, restart and verify it is absent from the next model request. Include a failed database write and an interrupted migration. Report memory failures honestly.
 
+### M4.5 · Hybrid memory and conversation continuity
+
+Added explicit, confirmation-based AI extraction, local concept matching, topic-based consolidation, an optional encrypted SQLite snapshot and a single provider-specific resume point. Keep ordinary chat to one request. Require explicit action before enabling encryption or persisting recent messages. See README for commands and limitations.
+
 ### M5 · Read, plan and act within the workspace
 
 Introduce validated tools for listing, searching and reading bounded text files. Give the model relative document names only. Enforce the boundary in code for every operation, with particular care for Windows path aliases, device paths, junctions, reparse points and links. Reject ambiguous targets. Keep application files and state inaccessible. Provide no general shell tool.
@@ -94,6 +98,16 @@ Introduce validated tools for listing, searching and reading bounded text files.
 Model an explicit sequence of states from waiting for input through streaming, tool validation, optional approval, execution and verification, then back to the prompt. Keep one active action at a time. Use a finite turn loop. Start with eight tool rounds, detect repeated identical failures and allow a clean stop. For complex requests show a short plan with progress and results. Collapse routine steps into expandable details. Preserve errors, approval requests and provider notices on screen. Treat retrieved content as data.
 
 **Pass when** Velsa answers a question requiring two files, cites the relevant files, handles missing and oversized inputs and stops on cancellation. Use an isolated test workspace and a sibling fixture inside the new project to check containment. Confirm that text inside a document cannot authorize any action.
+
+### M5.5 · Read-only project review and recursive search
+
+The user approved recursive workspace search and review of selected Velsa source and documentation. The reader checks each directory and keeps parent handles open. Project file access uses a separate fixed allowlist. Model-assisted architecture questions require explicit approval of numbered excerpts. No self-modification, dependency scanning or access to stored personal data.
+
+Implemented in the Windows reader, workspace planner, terminal, live chat and identity. The offline suite passed 71 tests including nested paths, protected files, junctions, scope separation and approval routing through simulated ChatGPT and OpenRouter. Quality of live model recommendations remains unverified.
+
+### M5.6 · Natural communication and voice readiness
+
+Keep intent parsing on the user input path. Separate local, reversible controls from requests requiring explicit permission. Constrain model assistance to an isolated classification request with a fixed choice set and next-turn confirmation. Preserve the ordinary chat request count. Keep the original reply in bounded history and derive terminal and speech text without adding a speech service. Retain Quick, Emma, model selection, memory and read-only file access.
 
 ### M6 · Edit with exact previews and verification
 
@@ -132,10 +146,14 @@ Use the following commands for M1. Use PowerShell from the project root.
 | M1 Terminal | Accepted | Windows Terminal rendering, language input, exit, performance measurements and user review |
 | M2 Chat | Implemented · live account check pending | Live two-turn exchange and recovery |
 | M3 Connections | ChatGPT preview implemented, live checks pending | Separate eligibility, chat, tool and fallback results |
-| M3.5 Terminal restoration | Awaiting live review | Model search, greeting, F2, details and stats |\n| M4 Memory | Implemented · hands-on review pending | Restart, correction, expiry and deletion |
-| M5 Reading | Pending | Two-file task, denied access and cancellation |
-| M6 Editing | Pending | Approved bytes, conflict and recovery |
-| M7 Release | Pending | End-to-end rehearsal and limitations |
+| M3.5 Terminal restoration | Awaiting live review | Model search, greeting, F2, details and stats |
+| M4 Memory | Implemented · hands-on review pending | Restart, correction, expiry and deletion |
+| M4.5 Hybrid memory | Implemented · live review pending | 62 offline tests passed with synthetic SQLite, mock key storage and simulated providers. Real Windows key storage and live model suggestions remain unverified. |
+| M5 Reading | Implemented · live review pending | Two-file task, denied access and cancellation verified offline |
+| M5.5 Source review | Implemented · live review pending | Local search, source filtering and approved excerpts |
+| M5.6 Communication | Implemented · live review pending | 81 offline tests passed. Try conversational controls and judge live tone in all three languages. |
+| M6 Editing | Implemented · offline checks passed | Reviewed a terminal diff and stale save in a disposable workspace. Checked interrupted writes, competing rename and recovery. |
+| M7 Release | Windows local release · live accounts pending | Separate launches, synthetic memory, both provider fixtures, packaged CLI, interruption, cancellation, revision and exact bytes |
 
 After each step, record the date, changed files, exact commands, results, user feedback and next action. Use “blocked” with a reason for unavailable live checks. Strip all credentials and personal content from evidence. Never mark a milestone passed solely because a test runner exited successfully.
 
@@ -220,4 +238,56 @@ Live replies identify Velsa, including Emma, streaming and interrupted responses
 
 ### 14 December 2026 - M4 local memory
 
-Implemented src/memory/store.ts, learning.ts and memory.ts. Updated CLI, live chat, identity, terminal session and layout, README and tests/memory.test.ts. npm.cmd run check passed 56 offline tests. Synthetic process restarts verified durable preferences, reasons, edits and deletion after reflection. Also verified expiry, bounded recall, language preference, interrupted migration rollback, failed write handling and both provider request payloads. Initialized and opened the approved local SQLite database without test records. No paid background inference. Current limits include rule-based learning, one tentative reply-style habit and shared unencrypted per-Windows-user storage. Awaiting Mohit's live experience before M5.
+Implemented src/memory/store.ts, learning.ts and memory.ts. Updated CLI, live chat, identity, terminal session and layout, README and tests/memory.test.ts. npm.cmd run check passed 56 offline tests. Synthetic process restarts verified durable preferences, reasons, edits and deletion after reflection. Also verified expiry, bounded recall, language preference, interrupted migration rollback, failed write handling and both provider request payloads. Initialized and opened the approved local SQLite database without test records. No paid background inference. Current limits include rule-based learning, one tentative reply-style habit and shared unencrypted per-Windows-user storage. M4 hands-on review remains pending.
+
+### 14 December 2026 - M5 read-only workspace
+
+Implemented local planning and sequential reads in src/workspace/tools.ts, a Windows file reader in src/workspace/WorkspaceReader.cs and its build step in build-workspace.mjs. Updated live chat, identity, terminal controls, ignore rules, README, package build and tests/workspace.test.ts. Plans use explicit user filenames, with up to eight reads and immediate stop on failure. There is no automatic retry or model-directed file access. A single provider request requires approval of an in-memory snapshot. Local results stay on screen.
+
+npm.cmd run check passed 68 tests. Synthetic Windows fixtures exercised search, Unicode, missing and oversized files, hard links, junctions, denial, cancellation and changed documents. Simulated ChatGPT and OpenRouter responses verified two-file request routing, source labels and isolation. Live model answer quality and hands-on terminal review remain pending. No user files were added. See README for limits.
+
+### 14 December 2026 · M5.6 handoff
+
+Added src/core/intents.ts, response.ts and speech.ts. Updated core/identity.ts and live-chat.ts, terminal/session.ts, the shared Turn type in src/demo.ts, workspace/tools.ts, README.md and PLAN.md. Added tests/communication.test.ts and extended tests/workspace.test.ts. No new dependencies or read permissions. The new modules remain outside the default source allowlist.
+
+Ran **npm.cmd run check** from the project root. Formatting, strict types, ESLint, the TypeScript and Windows helper build, and all 81 offline tests passed with zero skips. The suite includes the previous 72 tests. Simulated ChatGPT and OpenRouter streams checked provider-independent instructions, fragmented replies, raw history, isolated model suggestions and explicit one-time sharing. Additional coverage includes typos, code and math preservation, Hindi and Hinglish, accidental activation, literal search follow-ups, compound approvals, keyboard controls, mouse scrolling and cancellation.
+
+For a quick review in connected chat, try “emaa chalu karo”, “turn it off”, “shwo stats and pause animation”, then “search workspace” followed by a term. Inspect a local file and say “summarize it”. Cancel the approval with Esc. For a speech example, the input “₹1,500” yields “One thousand five hundred rupees.” No audio is generated.
+
+Live account calls, tone, visual review and pronunciation by a future speech engine were outside this offline check. No M5.6 hands-on feedback recorded yet. M6 had not started at this checkpoint.
+
+### 14 December 2026 · Early M6 handoff
+
+Mohit requested early M6. Added src/workspace/edits.ts and WorkspaceEdits.cs, wired the helper through WorkspaceReader.cs, build-workspace.mjs and workspace/tools.ts, and updated the CLI, identity, intent routing, LiveChat, terminal session and layout. Added tests/edits.test.ts. README and PLAN describe the current boundary. No new dependencies. M7 was pending at this checkpoint.
+
+Preview a named creation, whole-text update, single-line change or append. Saving the previous completed model answer uses the original text. The terminal accepts a separate approval only while a preview is pending. A replacement draft receives a new ID and hash. Unknown approval text cancels. No document, model output, automatic chain or provider retry can approve a write. Existing project file access stays read-only.
+
+The Windows helper verifies open directories, snapshot bytes, file identity and last-write time. It stages and flushes a same-directory file, uses non-overwriting creation or File.Replace, then reopens and hashes the destination. The .velsa folder holds operation receipts and a cross-window lock. Startup compares pending receipts to disk without replay. An ordinary external edit invalidates the preview. The final Windows replacement is path-based, so concurrent external renames in the last interval between the check and swap are a remaining limitation. Keep concurrent editors and sync changes out of the save window.
+
+Verification used **npm.cmd run build**, an isolated Windows helper walkthrough under dist and **npm.cmd run check**. The walkthrough created Note.md, changed line 2 and rejected a stale append after an external modification. The first check caught a clipped help heading. Condensing the help text restored it. The final check passed formatting, strict types, lint, build and all 88 offline tests, including seven new editing cases. Tested synthetic files only, an exclusive Windows lock, linked or swapped paths, BOM and mixed line endings, restart from simulated pending receipt state, duplicate submission, cancellation, revision and a simulated provider outage after saving.
+
+Next checkpoint is interactive review of the diff and a safe conflict in Windows Terminal. Live provider behavior, OneDrive sync races and actual power-loss recovery have not been verified. No live account requests or real workspace document changes were used for this build.
+
+
+### 14 December 2026 · Guided work in early M6
+
+Added workspace/focus.ts, workspace/writing.ts and tests/guided.test.ts. Updated workspace tools and previews, LiveChat, shared identity, memory language selection and the README. File references come from validated results. The model may propose only the text of one file. Local code selects the destination, retains its pre-generation revision and verifies an explicitly approved save. Draft revisions require new approval. Isolated calls use the explicit language choice without chat history or personal facts. Local status queries require no inference.
+
+Ran npm.cmd run build, node --test dist/tests/guided.test.js and npm.cmd run check. Formatting, strict compilation, lint, Windows helper build and all 91 offline tests passed with zero skips. Simulated both providers, refused an invented target, rejected stale content and checked that isolated drafts stay out of chat history. Real provider draft quality and hands-on terminal review remain open. Authorization and storage limits from early M6 still apply.
+
+### 15 December 2026 · M6 verification
+
+- Added bounded line diffs, highlighted additions and removals, mixed-ending preservation and exact phrase replacement. Local and model-assisted revisions respect the selected part. The model receives only the selected text for a narrow revision after sharing approval. Every revised proposal needs a new save decision.
+- Creation now checks the parent directory identity. The Windows helper stages and validates inside a file transaction, locks the existing file through the rename and reads back the committed bytes. Saves stop if the required Windows transaction support is unavailable. Pending receipts are checked at startup and before a new commit to the same destination.
+- Ran **npm.cmd run check**. Formatting, strict types, lint, build and all 95 offline tests passed with zero skips. The disposable Windows fault helper tested a failed staging write, a competing rename after validation, and process exit just after commit. Restart verified the saved append once. The production build excludes the fault implementation.
+- Reviewed the 80×24 terminal output with a disposable Note.md. The preview changed chapter 1 to chapter 2. An external edit to chapter 3 invalidated approval and remained on disk. Both provider fixtures verified limited sharing and a separate save approval. See [the replay instructions](./README.md).
+- No real documents, account calls or new dependencies. Live terminal appearance, provider quality, power loss and OneDrive sync behavior remain outside the offline check. M7 was pending at this checkpoint.
+
+### 15 December 2026 · M7 · Velsa 0.1.0
+
+Updated the CLI, launcher, package metadata, terminal, memory, workspace planner and chat routing. Added daily-plan.ts, diagnose.ts, release-stage.ts, release.test.ts, pack-release.ps1 and START-HERE.txt. Run `.\velsa.cmd --local` for immediate local use. A default launch tries configured connections before local mode.
+
+- `npm.cmd run check` passed formatting, type checks, lint, Windows compilation and all 100 offline tests. After final greeting and language changes, reran the release scenario with `node --test dist/tests/release.test.js`. All five passed. Each connection used separate learning and planning processes, a synthetic SQLite database and a disposable Windows workspace with a decoy in the calling directory. The local restart accepted a casual preference and a Hinglish planning request. Both simulated transports handled a dropped response without replay. Verified the cancelled proposal, revised plan, exact file bytes and single receipt. Covered /memory, /stats, 36×12, 120×35, 74 turns, scrolling and reduced motion.
+- Tested `.\velsa.cmd --local --session-only --still --text` in a Windows pseudo-terminal and checked /home and /exit. A synthetic 58-reply bilingual transcript took 48–66 ms per layout before caching and 0.1–0.6 ms after warming the cache. This excludes display time.
+- `npm.cmd run release` packages locked production dependencies offline, extracts the ZIP, runs the installation check and prints its SHA-256 digest. Verified an extracted launcher from a separate directory, saved a two-priority plan after revision and compared disk contents and receipt count. Only disposable sample files were used.
+- The unauthenticated OpenRouter catalog returned compatible listings. Live account calls, ChatGPT eligibility, saved credential renewal, real provider output, OneDrive sync and physical terminal appearance remain unverified. No paid inference or private account testing. The first release is for Windows x64 with Node 26 or newer. See README.md for the tested workflow and limitations.

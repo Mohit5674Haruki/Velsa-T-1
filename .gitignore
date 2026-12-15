@@ -2,7 +2,7 @@ node_modules/
 dist/
 .npm-cache/
 .velsa/
-workspace/
+/workspace/
 .env
 .env.*
 *.log

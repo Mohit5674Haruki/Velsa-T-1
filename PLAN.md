@@ -1,11 +1,27 @@
 # Velsa v0.1 · First usable version
 
-**Planning draft · 13 December 2026**  
+**Version 0.1.0 · 15 December 2026**  
 Only project root — `C:\Users\mohit\OneDrive\Desktop\velsa -1`. Start fresh. Both earlier projects stay untouched.
 
 ## How Mohit asks for work
 
 Mohit types what he wants in English, Hindi or Hinglish. Velsa understands the request, uses the available tools, asks a short question if something important is unclear and verifies the result. Slash commands are optional shortcuts. Every supported task must be possible without one. “Plan my morning from tasks.md”, “कल की योजना बनाओ” and “Is plan ko today.md mein save karo” should work conversationally. “Yes, save it” approves only the exact pending preview. Voice input comes later.
+
+## M7 · First usable Windows release · 15 December 2026
+
+Launch `.\velsa.cmd`. Without a saved provider, start with local tools. Try **Remember that I prefer two priorities in my daily plans**, reopen the application and ask **Plan my day from Tasks.md and save it as Today.md**. The offline organizer uses list rules. A connected model can propose a more flexible plan after separate sharing approval. Review each diff before saving. [Quick start](./START-HERE.txt) and [guide](./README.md).
+
+The release rehearsal used separate processes, real SQLite and disposable Windows workspaces. Simulated ChatGPT and OpenRouter responses covered interruptions and recovery. Account eligibility, live model quality and personal sign-in still require a live account check. The original product scenarios below document the design direction.
+
+## M6 · Editing checkpoint · 15 December 2026
+
+Velsa previews one UTF-8 .txt or .md workspace file at a time. Create a note, edit a line, replace a unique phrase or revise specific parts of a preview. Review the exact diff, approve once and check the verified result. Full Access still expands reading only. A disposable terminal walkthrough confirmed that an external change invalidates the preview and preserves the newer text. See [the editing guide](./README.md) for the replay, limits and recovery behavior.
+
+## M5.6 · Communication checkpoint · 14 December 2026
+
+Live conversation has one shared identity across providers. Common controls and read-only tools are interpreted locally, including short follow-ups in English, Hindi and Hinglish. A narrow model-assisted path can propose display changes and local file listings. The next user turn must confirm the proposal. File sharing still requires its own approval. Keep private input, retrieved content, model replies and user commands separate.
+
+Preserve original replies. Derive terminal prose and incremental speech text independently. Speech output is preparation for later synthesis. Voice capture, playback and M6 edits are outside this checkpoint. See [the current controls](./README.md) and [offline verification](./CODING-PLAN.md). The longer scenarios below describe the product direction.
 
 ## The first session worth shipping
 
@@ -45,7 +61,7 @@ This is a design sketch. The connection label reflects the active method. Velsa 
 
 ## Build order and evidence
 
-Work through one row at a time. At each checkpoint, record what was actually tried, what passed and what failed. Show the result in the terminal for a hands-on check before expanding scope. The first terminal demo is built. Mohit reported laggy motion and a low-resolution orb. Step 1 remains open.
+Work through one row at a time. At each checkpoint, record what was actually tried, what passed and what failed. Show the result in the terminal for a hands-on check before expanding scope. The table records the original acceptance goals. See CODING-PLAN.md for the dated results.
 
 | Step | What we build | What earns a pass |
 | --- | --- | --- |

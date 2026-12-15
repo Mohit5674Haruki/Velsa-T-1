@@ -10,7 +10,9 @@ export type Work = {
 export type Turn = {
   user: string
   reply: string
+  response?: { original: string; display: string; speech: string }
   work?: Work
+  preview?: boolean
   scenario?: DemoExample
 }
 
